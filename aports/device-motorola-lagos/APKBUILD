@@ -1,14 +1,16 @@
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=device-motorola-lagos
 pkgdesc="Motorola Moto G06"
-pkgver=1
+# Far above upstream's versions, so that a package of theirs with this name,
+# which pmbootstrap fixes, never replaces ours on the phone.
+pkgver=9000
 pkgrel=0
 url="https://github.com/julieff/nura-lagos"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
 depends="
-	linux-motorola-lagos
+	linux-julieff-lagos
 	postmarketos-base
 	motorola-lagos-repo
 "

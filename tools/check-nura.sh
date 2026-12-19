@@ -14,7 +14,7 @@ r=$(p 'uname -r'); [[ $r == 7.4* ]] || bad "kernel is '$r'"
 p 'grep -qiE "postmarketos|nura" /etc/os-release' || bad "not Nura"
 p 'grep -q pmos_root_uuid /proc/cmdline' || bad "not booted through our boot configuration"
 size=$(p "df -k / | awk 'NR==2 {print \$2}'"); [ "${size:-0}" -gt 10000000 ] || bad "root filesystem is ${size:-?} kB: not grown to fill userdata"
-for n in linux-motorola-lagos device-motorola-lagos motorola-lagos-repo; do
+for n in linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; do
     p "apk info -e $n >/dev/null" || bad "package $n is missing"
 done
 p 'grep -q julieff.github.io /etc/apk/repositories.d/motorola-lagos.list' || bad "our repository is not configured"

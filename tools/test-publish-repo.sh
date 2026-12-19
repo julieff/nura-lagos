@@ -51,7 +51,21 @@ refused private "private key"
 packages hidden ours; cp "$t/ours.rsa" "$t/hidden/edge/aarch64/notes.txt"
 refused hidden "private key"
 
-packages good ours
+kernel_apk() { # file, image_size in MiB: an apk holding /boot/vmlinuz
+    local w=$t/kpkg; rm -rf "$w"; mkdir -p "$w/boot"
+    python3 -c 'import gzip,struct,sys
+h=bytearray(64); struct.pack_into("<Q",h,16,int(sys.argv[2])<<20)
+open(sys.argv[1],"wb").write(gzip.compress(bytes(h)+bytes(64)))' "$w/boot/vmlinuz" "$2"
+    echo 'pkgname = linux-x' > "$w/.PKGINFO"
+    # An apk is several gzip streams back to back.
+    { tar -C "$w" -cf - .PKGINFO | head -c 1024 | gzip -n; tar -C "$w" -czf - boot; } > "$1"
+}
+packages hugekernel ours; kernel_apk "$t/hugekernel/edge/aarch64/linux-x-1-r0.apk" 70
+refused hugekernel "64 MiB"
+packages nokernel ours; echo junk | gzip -n > "$t/nokernel/edge/aarch64/linux-x-1-r0.apk"
+refused nokernel "64 MiB"
+
+packages good ours; kernel_apk "$t/good/edge/aarch64/linux-x-1-r0.apk" 44
 publish good || bad "good packages refused: $(cat "$t/log")"
 publish good || bad "publishing twice failed: $(cat "$t/log")"
 g() { git -C "$t/remote.git" "$@"; }

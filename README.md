@@ -17,7 +17,9 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | SSH over USB | Charging and battery status |
 | 46 GB root filesystem | Wi-Fi, Bluetooth, mobile network |
 | systemd, hardware watchdog | Camera, audio |
-| Package updates from this repository | GPU acceleration |
+| | GPU acceleration |
+
+Updating an installed phone with `apk` is set up but **not tested yet**: the package repository has not been published.
 
 Linux cannot charge the battery yet, so expect it to run down.
 
@@ -36,18 +38,21 @@ The stock bootloader starts U-Boot from `boot_b`. U-Boot finds the Nura image in
 
 ## Building
 
-    tools/fetch-sources.sh        # kernel, U-Boot and pmaports at pinned commits
+    tools/fetch-sources.sh        # kernel and U-Boot at pinned commits, latest pmaports
     tools/build-uboot.sh          # in Docker
     tools/mkboot-uboot.sh         # work/uboot-boot.img
 
 The packages are signed. The committed public key is ours, and only we have the private half. To build your own, delete `aports/motorola-lagos-repo/nura-lagos.rsa.pub`, change the address in `motorola-lagos.list` to your own repository (or one that does not exist), then:
 
-    tools/nura-key.sh             # your signing key, in work/keys: keep a copy
+    tools/nura-key.sh             # your signing key, in work/keys: keep a copy;
+                                  # also updates the APKBUILD checksums
     mkdir -p work/ssh && ssh-keygen -t ed25519 -f work/ssh/id_ed25519
     tools/nura-setup.sh           # once; uses sudo
     tools/nura-build.sh           # uses sudo; asks for the phone's login password
 
 If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/check-image.sh` and `tools/check-nura.sh` expect.
+
+The kernel source is packed from the fetched tree with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.
 
 ## Installing
 
@@ -62,7 +67,7 @@ Going back to Android, and getting out of a phone that does not start, are descr
 
 ## Updating
 
-An installed phone already knows this package repository:
+An installed phone already knows this package repository. Once it is published, updating will be:
 
     sudo apk update && sudo apk upgrade
 

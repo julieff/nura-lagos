@@ -17,6 +17,13 @@ big=$(find "$src" -type f -size +102400k -print -quit)
 [ -z "$big" ] || die "$big is over 100 MB, which GitHub rejects"
 
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+# A kernel U-Boot cannot hold would stop an updated phone from booting.
+for apk in "$src"/edge/aarch64/linux-*.apk; do
+    [ -e "$apk" ] || continue
+    # An apk is several gzip streams of tar, hence --ignore-zeros.
+    tar -xzOf "$apk" --ignore-zeros boot/vmlinuz > "$t/vmlinuz" 2>/dev/null || true
+    "$root/tools/check-kernel-size.sh" "$t/vmlinuz" || die "$apk does not fit U-Boot's 64 MiB"
+done
 # abuild puts the signature in a first gzip stream; it signs the bytes after it.
 python3 -I - "$src/edge/aarch64/APKINDEX.tar.gz" "$pub" "$t" <<'PY' || die "the package index is not signed by our key"
 import io, pathlib, subprocess, sys, tarfile, zlib

@@ -33,13 +33,7 @@ done
 [[ $(entry fdt) == *mt6768-motorola-lagos.dtb ]] || bad "the device tree is not lagos"
 append=$(entry append)
 [[ " $append" != *" root="* && " $append" != *" panic="* ]] || bad "append sets root= or panic="
-if [ "$(head -c 2 "$file_kernel" 2>/dev/null | od -An -tx1 | tr -d ' ')" = 1f8b ]; then
-    need=$(gzip -dc "$file_kernel" | head -c 24 | od -An -tu8 -j16 -N8 | tr -d ' ')
-    [ "${need:-0}" -gt 0 ] && [ "$need" -le $((64 * 1024 * 1024)) ] ||
-        bad "kernel needs ${need:-?} bytes, over U-Boot's 64 MiB"
-else
-    bad "the kernel is not gzip"
-fi
+"$(dirname "$0")/check-kernel-size.sh" "$file_kernel" || fail=1
 # Without our repository line the phone could never be updated.
 read -r start size < <(sfdisk -J "$img" | python3 -c '
 import json, sys

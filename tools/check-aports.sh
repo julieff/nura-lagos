@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
-k=aports/linux-motorola-lagos
+k=aports/linux-julieff-lagos
 d=aports/device-motorola-lagos
 [ -f $k/APKBUILD ] && [ -f $d/APKBUILD ] || { echo "FAIL: no aports" >&2; exit 1; }
 [ -f work/pmaports/kconfigcheck.toml ] || { echo "FAIL: no work/pmaports: run tools/fetch-sources.sh" >&2; exit 1; }
@@ -31,7 +31,7 @@ done
 pin=$(grep -oE '^fetch linux \S+ [0-9a-f]{40}' tools/fetch-sources.sh | awk '{print $4}')
 [ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$pin" ] || bad "kernel aport is not at the pinned commit"
 
-cfg=$k/config-motorola-lagos.aarch64
+cfg=$k/config-julieff-lagos.aarch64
 tools/gen-kernel-config.sh work/gen-config >/dev/null || bad "cannot generate the kernel config"
 cmp -s work/gen-config $cfg || bad "$cfg differs from what gen-kernel-config.sh produces"
 . tools/kernel-config-checks.sh
@@ -46,6 +46,13 @@ for w in clk_ignore_unused pd_ignore_unused console=tty0 watchdog.handle_boot_en
     [[ " $cmdline " == *" $w "* ]] || bad "command line lacks $w"
 done
 [[ " $cmdline" != *" root="* && " $cmdline" != *" panic="* ]] || bad "command line sets root= or panic="
+
+# On the phone apk takes the highest version from any repository. Should
+# upstream ever port this phone, its packages must not replace ours: the kernel
+# has a name of our own, and the device package (whose name pmbootstrap fixes)
+# a version upstream will not reach.
+[ "$(sed -n 's/^pkgname=//p' $k/APKBUILD)" = linux-julieff-lagos ] || bad "the kernel package name is one upstream could use"
+[ "$(sed -n 's/^pkgver=//p' $d/APKBUILD)" -ge 9000 ] 2>/dev/null || bad "an upstream device package would outrank ours"
 
 # Nothing to be published may carry a personal address.
 addr=$(grep -rhE '^(From|Signed-off-by):|^maintainer=|# (Co-)?[Mm]aintainer' aports patches |

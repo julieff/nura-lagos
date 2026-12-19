@@ -3,12 +3,14 @@
 # Source: tools/kernel-source.sh packs commit $_commit of $url,
 # and tools/nura-build.sh puts the tarball next to this file.
 maintainer="julieff <julieff@users.noreply.github.com>"
-pkgname=linux-motorola-lagos
+pkgname=linux-julieff-lagos
+# A name of our own: an upstream "linux-motorola-lagos" must never replace this.
+replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
 pkgrel=0
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
-_flavor="motorola-lagos"
+_flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
 _config="config-$_flavor.aarch64"
@@ -75,5 +77,5 @@ sha512sums="
 3beec57f98259169b6447750eeea6a87380892b5322817ce7d1812527907b823882eec6f07e0837058e2f93681f1e7aaeef03ab691ecb6d98c62eb7c54f40fca  linux-57216bc21fc5ca27a1331335909f17218b1054a7.tar.gz
 6aa462d27a7e4c0dfd92a90c163c9556e5752cf861ff0991fdf20849e73c8fa56d539c0f16929142b4fc5e71c2b3f6b2fdb8bafc5cbf79a1672c456a257c084c  0001-arm64-dts-mediatek-mt6768-fix-the-OVL0-2L-IOMMU-port.patch
 0a1a9d09ad746bdfb872e22e3f2fb6491737e2ac0e4117f25c9f8576158a59d53c128038559a743e4696b978f5b3db78851c1ac587f2ba06b3f51ad24e9d7f90  0002-arm64-dts-mediatek-add-Motorola-Moto-G06-lagos.patch
-1fe7cfedaa42a176498e44faf026ac62348fdaa68ae5c890651b8e73db08747e27da767fba342de96b44c2b6d2664e6a4589431e9d3eda3918a2fd1bc7629365  config-motorola-lagos.aarch64
+1fe7cfedaa42a176498e44faf026ac62348fdaa68ae5c890651b8e73db08747e27da767fba342de96b44c2b6d2664e6a4589431e9d3eda3918a2fd1bc7629365  config-julieff-lagos.aarch64
 "

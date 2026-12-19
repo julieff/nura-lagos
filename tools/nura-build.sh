@@ -29,7 +29,7 @@ for a in aports/*/; do
     cp -r $a $pmaports/device/testing/
 done
 tools/kernel-source.sh
-cp work/distfiles/linux-*.tar.gz $pmaports/device/testing/linux-motorola-lagos/
+cp work/distfiles/linux-*.tar.gz $pmaports/device/testing/linux-julieff-lagos/
 
 # ui "console", not "none": without a UI package pmbootstrap only offers OpenRC.
 # The console UI defaults to systemd, which is what feeds the watchdog.
@@ -56,10 +56,10 @@ echo 'PACKAGER_PRIVKEY="/mnt/pmbootstrap/abuild-config/nura-lagos.rsa"' |
     sudo tee $pmwork/config_abuild/abuild.conf >/dev/null
 
 trap 'sudo cat $pmwork/log.txt > $out/build.log 2>/dev/null || true; pmb shutdown >/dev/null 2>&1 || true' EXIT
-pmb kconfig check linux-motorola-lagos
+pmb kconfig check linux-julieff-lagos
 # pmbootstrap's cleanup sometimes finds a chroot's /proc still busy and gives up:
 # shut down and try once more. Packages already built are not built again.
-build() { pmb build --arch aarch64 linux-motorola-lagos device-motorola-lagos motorola-lagos-repo; }
+build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; }
 build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
 # --zap: a root filesystem left over from an earlier run keeps its old init.
@@ -67,8 +67,12 @@ PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install --zap
 pmb export $out/export
 cp -L $out/export/motorola-lagos.img $out/motorola-lagos.img
 
+# Before the packages are kept for publishing: a failing build leaves the last
+# good set in place.
+tools/check-image.sh $out/motorola-lagos.img
+
 # Our packages only, with the index pmbootstrap signed.
-found=$(sudo find $pmwork/packages -name 'linux-motorola-lagos-*.apk' -path '*/aarch64/*' | head -n 1)
+found=$(sudo find $pmwork/packages -name 'linux-julieff-lagos-*.apk' -path '*/aarch64/*' | head -n 1)
 [ -n "$found" ] || { echo "no built kernel package under $pmwork/packages" >&2; exit 1; }
 rm -rf $out/packages
 mkdir -p $out/packages/edge/aarch64
