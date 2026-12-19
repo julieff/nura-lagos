@@ -37,9 +37,15 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
 
 - `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
 - `fastboot oem run:"reset"` restarts it.
-- It is built without eMMC write commands.
+- No U-Boot command writes the eMMC. This is not a security boundary: `fastboot stage` plus `go` or `booti` runs any code.
+- Do not use `fastboot reboot bootloader` from U-Boot (expected to fail); for LK fastboot use the key combo.
 
-A new U-Boot is installed with the download command above, naming `work/uboot-boot.img`. Starting that command and then sending `reset` over USB needs no buttons, because the preloader listens briefly at every start.
+To write `boot_b` without touching the phone, from U-Boot or Android:
+
+    tools/flash-boot.sh work/uboot-boot.img   # install U-Boot
+    tools/flash-boot.sh backup/boot_b.img     # back to Android
+
+Both directions were run on this phone: Android booted and matched the backup, then U-Boot passed `tools/check-uboot-live.sh`.
 
 ## The bootloader's fastboot (kaeru/LK)
 Enter it with **Volume Down + Power** from off, or `adb reboot bootloader` from Android.

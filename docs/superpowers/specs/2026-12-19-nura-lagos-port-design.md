@@ -1,5 +1,17 @@
 # Nura (ex-postmarketOS) on Moto G06 (lagos), near-mainline kernel
 
+## Status after phases 0-2 (2026-12-19) — read this first
+What the phone showed overrides the slot, flashing and safety statements further down.
+
+- **U-Boot lives in `boot_b`** and Android stays on slot B. Slot A is not used: its preloader and firmware are stale.
+- **Installs and restores go through MediaTek download mode** (`tools/flash-boot.sh`, hands-free). Stock fastboot (kaeru/LK) refuses these images and has no `fastboot boot`. Our U-Boot has no eMMC write commands.
+- **Allowed writes:** `boot_b` (and `boot_a` if phase 3 needs it). `preloader*`, `lk*`, `seccfg`, calibration partitions and the other `_b` partitions stay untouched. `userdata` only at install, after asking.
+- **Open, phase 4:** how to put the system on `userdata`. Neither bootloader's fastboot can do it. Options: a download-mode write (the tool reached about 30 MiB/s), or `dd` from the phase 3 Linux shell over USB networking.
+- **Open, phase 3:**
+  - `mt6768_setup_simplefb` in U-Boot gives Linux `stride = width * 4` (2880); the real pitch is 2944. Fix before relying on the Linux screen console.
+  - RAM boot is unproven: U-Boot loaded with `fastboot stage` + `booti` reset the phone. Prove it with a real kernel first; otherwise write the kernel to `boot_a` in download mode and `mmc read` it from U-Boot.
+  - Read `docs/recovery.md` before any write.
+
 ## Context
 Port Nura to the connected, rooted, bootloader-unlocked Moto G06. The kernel is to be close to mainline, not the stock Android GKI kernel.
 

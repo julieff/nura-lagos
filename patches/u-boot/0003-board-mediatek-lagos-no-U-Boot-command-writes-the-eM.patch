@@ -1,11 +1,11 @@
-From 8e27d0e70ff336ec654af895b9763ab908ec9f1f Mon Sep 17 00:00:00 2001
+From 476f19e437b800b284d4e1515838013b4d0329b9 Mon Sep 17 00:00:00 2001
 From: julieff <julieff@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 20:42:31 +0100
-Subject: [PATCH 3/3] board: mediatek: lagos: nothing reachable over USB can
- write the eMMC
+Subject: [PATCH 3/3] board: mediatek: lagos: no U-Boot command writes the eMMC
 
 Build without the eMMC and filesystem write commands, and stay in
-fastboot instead of dropping to a prompt on a key press.
+fastboot instead of dropping to a prompt on a key press. This is not a
+security boundary: fastboot can still load and run arbitrary code.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 ---
