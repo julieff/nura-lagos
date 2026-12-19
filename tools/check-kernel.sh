@@ -13,7 +13,7 @@ grep -qxE 'CONFIG_USB_MUSB_(GADGET|DUAL_ROLE)=y' $b/.config || bad "the USB cont
 # No modules in the initramfs, so everything needed is built in.
 for o in MMC_MTK USB_MUSB_MEDIATEK PHY_MTK_TPHY USB_CONFIGFS USB_CONFIGFS_NCM \
          DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE PSTORE_RAM PSTORE_CONSOLE MEDIATEK_WATCHDOG \
-         DEVTMPFS BLK_DEV_INITRD PINCTRL_MT6768 COMMON_CLK_MT6768 MTK_PMIC_WRAP REGULATOR_MT6358; do
+         DEVTMPFS BLK_DEV_INITRD PACKET UNIX98_PTYS PINCTRL_MT6768 COMMON_CLK_MT6768 MTK_PMIC_WRAP REGULATOR_MT6358; do
     grep -qx "CONFIG_$o=y" $b/.config || bad "CONFIG_$o is not built in"
 done
 ! grep -qx 'CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y' $b/.config || bad "the kernel would keep a hung boot alive"

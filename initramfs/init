@@ -25,6 +25,17 @@ step() { # name, command
 # The bootloader left the watchdog running: without this the phone resets.
 step watchdog watchdog -T 60 -t 10 /dev/watchdog
 
+# With no keyboard, a phone the computer cannot reach is stuck for good. Unless
+# the computer creates the file within three minutes, let the watchdog reset it,
+# which also saves the kernel log to expdb.
+deadman() { # stay-file
+    sleep 180
+    [ -e "$1" ] && return
+    log "no host contact, resetting"
+    killall -9 watchdog
+}
+deadman /tmp/stay &
+
 usb_network() {
     g=/sys/kernel/config/usb_gadget/lagos
     mkdir "$g" || return 1
