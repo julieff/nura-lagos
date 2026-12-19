@@ -97,13 +97,13 @@
 - [ ] **Step 2:** `mkboot-linux.sh`: `mkbootimg --header_version 2 --pagesize 2048 --base 0x40078000 --kernel_offset 0x8000 --ramdisk_offset 0x07c08000 --tags_offset 0x0bc08000 --dtb_offset 0x0bc08000 --cmdline "clk_ignore_unused pd_ignore_unused console=tty0 panic=10"` with `Image.gz`, the initramfs and the dtb. It runs both checks first and fails on `root=`.
 - [ ] **Step 3:** Write `check-linux.sh` using `phone-sh.py`: `uname -r` starts `7.4`; `/proc/meminfo` MemTotal > 3.5 GB; `/dev/mmcblk0` exists; `/proc/partitions` lists `mmcblk0p52`; the device tree's `/chosen` framebuffer `stride` is 2944; `/sys/class/watchdog/watchdog0` exists. Run it now. Expected: FAIL (no phone shell).
 - [ ] **Step 4:** `tools/boot-linux.sh`. Expected: kernel messages on screen, then the shell; `check-linux.sh` passes. Then `tools/phone-sh.py "reboot -f"` returns the phone to U-Boot.
-- [ ] **Step 5:** Prove the hands-free way back: boot again, run `phone-sh.py "killall watchdog"`. Expected: within about 70 s the phone is back in U-Boot; `read-part.sh expdb` + `extract-pstore.py` show this kernel's `Linux version` line. If it does not come back by itself, record that and use the three-button hold.
+- [ ] **Step 5:** Prove the hands-free way back: boot again, run `phone-sh.py "killall -9 watchdog"` (a plain `killall` makes busybox switch the watchdog off). Expected: within about 70 s the phone is back in U-Boot; `read-part.sh expdb` + `extract-pstore.py` show this kernel's `Linux version` line. If it does not come back by itself, record that and use the three-button hold.
 - [ ] **Step 6:** Record the results and the debug loop in `docs/recovery.md`; commit.
 
 **If step 4 fails**, use superpowers:systematic-debugging, in this order:
 1. Phone back in U-Boot at once: `bootm` rejected the image. Read `fastboot oem console`, or set `fastboot_bootcmd` to load without starting and inspect.
 2. Screen stuck or black, then back after 60 s: read the log (Task 1).
-3. No log at all: the kernel died before ramoops. Add `earlycon`-free markers by painting the framebuffer, or ask the user to approve the `boot_a` + `mmc read` + `booti` fallback.
+3. No log at all: the kernel died before ramoops. Paint progress markers into the framebuffer from early kernel code, or ask the user to approve the `boot_a` + `mmc read` + `booti` fallback.
 4. Shell on screen but no USB: read `dmesg` from the log; check the UDC name and `dr_mode`.
 
 **Done when:** `check-linux.sh` passes on the phone.
