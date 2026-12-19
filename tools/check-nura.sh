@@ -18,6 +18,12 @@ for n in linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; do
     p "apk info -e $n >/dev/null" || bad "package $n is missing"
 done
 p 'grep -q julieff.github.io /etc/apk/repositories.d/motorola-lagos.list' || bad "our repository is not configured"
+# The battery is read and the charger is set, within the limits we allow.
+b=/sys/class/power_supply/mt6358-battery c=/sys/class/power_supply/sgm4154x-charger
+v=$(p "cat $b/voltage_now 2>/dev/null"); [ "${v:-0}" -ge 3000000 ] || bad "no battery reading"
+v=$(p "cat $c/constant_charge_voltage 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 4400000 ] || bad "charge voltage is '${v:-no charger}'"
+v=$(p "cat $c/constant_charge_current 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 1000000 ] || bad "charge current is '${v:-no charger}'"
+v=$(p "cat $c/input_current_limit 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 500000 ] || bad "input limit is '${v:-no charger}'"
 # A watchdog nobody feeds would have reset the phone well before this.
 up=$(p 'cut -d. -f1 /proc/uptime')
 [ "${up:-0}" -ge 300 ] || { sleep $((300 - ${up:-0})); }

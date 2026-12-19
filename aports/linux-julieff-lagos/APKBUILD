@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=0
+pkgrel=1
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -40,6 +40,10 @@ source="
 	linux-$_commit.tar.gz
 	0001-arm64-dts-mediatek-mt6768-fix-the-OVL0-2L-IOMMU-port.patch
 	0002-arm64-dts-mediatek-add-Motorola-Moto-G06-lagos.patch
+	0003-arm64-dts-mediatek-lagos-add-the-charger-s-i2c-bus.patch
+	0004-arm64-dts-mediatek-lagos-add-the-battery-and-fuel-ga.patch
+	0005-power-supply-sgm41542-charge-within-limits-without-u.patch
+	0006-arm64-dts-mediatek-lagos-add-the-charger.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -77,5 +81,9 @@ sha512sums="
 3beec57f98259169b6447750eeea6a87380892b5322817ce7d1812527907b823882eec6f07e0837058e2f93681f1e7aaeef03ab691ecb6d98c62eb7c54f40fca  linux-57216bc21fc5ca27a1331335909f17218b1054a7.tar.gz
 6aa462d27a7e4c0dfd92a90c163c9556e5752cf861ff0991fdf20849e73c8fa56d539c0f16929142b4fc5e71c2b3f6b2fdb8bafc5cbf79a1672c456a257c084c  0001-arm64-dts-mediatek-mt6768-fix-the-OVL0-2L-IOMMU-port.patch
 0a1a9d09ad746bdfb872e22e3f2fb6491737e2ac0e4117f25c9f8576158a59d53c128038559a743e4696b978f5b3db78851c1ac587f2ba06b3f51ad24e9d7f90  0002-arm64-dts-mediatek-add-Motorola-Moto-G06-lagos.patch
-1fe7cfedaa42a176498e44faf026ac62348fdaa68ae5c890651b8e73db08747e27da767fba342de96b44c2b6d2664e6a4589431e9d3eda3918a2fd1bc7629365  config-julieff-lagos.aarch64
+f96a93817069e3921c369e1e6359452ce13a843bc9d692f9c2bfffd6d7db9b0bc3b19bc2fc953a6877168725e52d87a0feac8af838a09a1fb7327e7a9c4f39c4  0003-arm64-dts-mediatek-lagos-add-the-charger-s-i2c-bus.patch
+0e426853b366995e04f1da728b9bb39753279bbb1961f36af93d895ca4050bb62104bf5074ba58cf341dc3720f81398dac75574645281e159baa35609d880fb9  0004-arm64-dts-mediatek-lagos-add-the-battery-and-fuel-ga.patch
+9d30a5eae50395eced613ae3a993ab9b7cb586cd639abbaf6142379a59733a2818658667e6cf1abf7f740085fdbc607bb28c4e639adeeb0c536b9f402b5afa63  0005-power-supply-sgm41542-charge-within-limits-without-u.patch
+23f5123999146ae84febdf1cc04a1f58351d1f3e9afc793dec0d63791ea8693fb958a1872c062ddc0027205dcbcc92e48edabc191960fe110679e338a57c710b  0006-arm64-dts-mediatek-lagos-add-the-charger.patch
+810d5a2103a1ad6152638eb06a3b077c068e8fcebe64e400110c4acf832d85c7a1a7a9829241e783522b6236edb38ca334f9e2dcd63dceb958023d66cad0f1b1  config-julieff-lagos.aarch64
 "

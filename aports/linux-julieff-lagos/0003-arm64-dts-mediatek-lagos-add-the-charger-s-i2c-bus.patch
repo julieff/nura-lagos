@@ -1,0 +1,35 @@
+From e6cd46a94ecc5ba27fdba23406ca7c9ed89f1bed Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 00:21:58 +0100
+Subject: [PATCH 3/6] arm64: dts: mediatek: lagos: add the charger's i2c bus
+
+Bit-banged: with i2c-mt65xx every transfer on this SoC completes without
+error and reads back zeros, on i2c0 as on i2c7.
+---
+ .../boot/dts/mediatek/mt6768-motorola-lagos.dts     | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+index 4a6c25b28..41c37eff4 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+@@ -39,6 +39,19 @@ memory@40000000 {
+ 		reg = <0 0x40000000 0 0>;
+ 	};
+ 
++	/*
++	 * The charger's bus (SCL7/SDA7), driven by software: with i2c-mt65xx every
++	 * transfer on this SoC "succeeds" and reads back zeros.
++	 */
++	i2c-charger {
++		compatible = "i2c-gpio";
++		sda-gpios = <&pio 176 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&pio 175 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <5>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++	};
++
+ 	reserved-memory {
+ 		ranges;
+ 		#address-cells = <2>;
