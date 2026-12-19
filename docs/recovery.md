@@ -2,6 +2,9 @@
 
 The backup is in `backup/` (private, not in git). Check it with `tools/verify-backup.sh`.
 
+## What is installed now
+`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. U-Boot shows text on screen and waits in fastboot over USB; `fastboot oem run:"<command>"` runs U-Boot commands, `fastboot oem console` prints their output, and `fastboot oem run:"reset"` restarts it. A new U-Boot is installed with the download-mode command below, naming `work/uboot-boot.img`.
+
 ## Restoring Android: download mode (verified)
 Power off, unplug, start the command, then plug in with no buttons held. Writes `boot_b` in seconds; verified by writing the backup and matching its SHA-256 from Android.
 
@@ -26,3 +29,8 @@ kaeru does force verification at boot off (`get_vfy_policy`), so unsigned images
 - `fastboot boot` is not supported (`unknown command`).
 - We stay on slot B. Slot A's preloader and firmware differ from B's (only `lk` matches) and have not been booted since an update; slot A retry count is 0.
 - `adb reboot bootloader` leaves `bootonce-bootloader` at the start of `misc`.
+
+## Facts from the first U-Boot boot
+- LK hands over with per-pixel alpha on the framebuffer layer, so zero-alpha pixels are invisible. U-Boot switches it off (`patches/u-boot/0002`).
+- Loading a new U-Boot into RAM with `fastboot stage` + `booti` resets the phone instead.
+- U-Boot reset once while `oem console` was printing a long `dm tree`; not reproduced or explained.
