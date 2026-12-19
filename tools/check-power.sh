@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the power hardware on a phone running the RAM kernel (telnet shell).
-# Usage: check-power.sh chip
+# Usage: check-power.sh chip|gauge
 set -uo pipefail
 cd "$(dirname "$0")/.."
 p() { tools/phone-sh.py "$1"; }
@@ -24,5 +24,15 @@ chip)
     [ "$id" = 0x71 ] || die "register 0x0b reads $id, not the SGM41512SD's 0x71"
     echo "PASS: charger 0x1a on bus $n, part 0x71"
     ;;
-*) die "usage: check-power.sh chip" ;;
+gauge)
+    s=$(p 'for d in /sys/class/power_supply/*; do grep -qx Battery $d/type 2>/dev/null && echo $d; done' | head -n 1)
+    [ -n "$s" ] || die "no battery in /sys/class/power_supply"
+    read -r uv pct temp ua < <(p "cat $s/voltage_now $s/capacity $s/temp $s/current_now 2>&1" | tr '\n' ' ')
+    [[ $uv =~ ^[0-9]+$ ]] && [ "$uv" -ge 3000000 ] && [ "$uv" -le 4550000 ] || die "voltage reads '$uv'"
+    [[ $pct =~ ^[0-9]+$ ]] && [ "$pct" -le 100 ] || die "capacity reads '$pct'"
+    [[ $temp =~ ^-?[0-9]+$ ]] && [ "$temp" -ge 50 ] && [ "$temp" -le 500 ] || die "temperature reads '$temp' (tenths of a degree)"
+    [[ $ua =~ ^-?[0-9]+$ ]] && [ "${ua#-}" -le 3000000 ] || die "current reads '$ua'"
+    echo "PASS: $((uv / 1000)) mV, $pct %, $((temp / 10)) C, $((ua / 1000)) mA"
+    ;;
+*) die "usage: check-power.sh chip|gauge" ;;
 esac
