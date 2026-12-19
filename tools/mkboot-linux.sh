@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Pack kernel, initramfs and device tree into work/linux-boot.img for `fastboot boot`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools/check-kernel.sh
+tools/build-initramfs.sh
+tools/check-initramfs.sh
+cmdline="clk_ignore_unused pd_ignore_unused console=tty0 panic=10"
+# A root= would point the kernel at one of the phone's own partitions.
+[[ " $cmdline" != *" root="* ]] || { echo "command line must not set root=" >&2; exit 1; }
+b=work/build-linux/arch/arm64/boot
+tools/in-docker.sh mkbootimg --header_version 2 --pagesize 2048 --base 0x40078000 \
+    --kernel_offset 0x8000 --ramdisk_offset 0x07c08000 --tags_offset 0x0bc08000 \
+    --dtb_offset 0x0bc08000 --cmdline "$cmdline" \
+    --kernel $b/Image.gz --ramdisk work/initramfs.cpio.gz \
+    --dtb $b/dts/mediatek/mt6768-motorola-lagos.dtb -o work/linux-boot.img

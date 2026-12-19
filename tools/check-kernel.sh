@@ -16,6 +16,9 @@ for o in MMC_MTK USB_MUSB_MEDIATEK PHY_MTK_TPHY USB_CONFIGFS USB_CONFIGFS_NCM \
          DEVTMPFS BLK_DEV_INITRD PACKET UNIX98_PTYS PINCTRL_MT6768 COMMON_CLK_MT6768 MTK_PMIC_WRAP REGULATOR_MT6358; do
     grep -qx "CONFIG_$o=y" $b/.config || bad "CONFIG_$o is not built in"
 done
+# A built-in gadget driver takes the only USB controller before /init can.
+legacy=$(grep -E '^CONFIG_USB_(ETH|G_NCM|G_SERIAL|G_MULTI|G_ACM_MS|G_HID|G_PRINTER|G_DBGP|G_WEBCAM|ZERO|AUDIO|GADGETFS|MASS_STORAGE|MIDI_GADGET|CDC_COMPOSITE|G_NOKIA)=y' $b/.config || true)
+[ -z "$legacy" ] || bad "built-in gadget driver: $legacy"
 ! grep -qx 'CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y' $b/.config || bad "the kernel would keep a hung boot alive"
 grep -qx 'CONFIG_CMDLINE=""' $b/.config || bad "the kernel has a built-in command line"
 
