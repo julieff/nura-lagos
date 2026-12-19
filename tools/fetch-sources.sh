@@ -11,8 +11,13 @@ fetch() { # directory, url, commit
 }
 fetch u-boot https://github.com/mt6768-mainline/u-boot.git 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
 
+fetch linux https://github.com/mt6768-mainline/linux.git 57216bc21fc5ca27a1331335909f17218b1054a7
+
 # Apply our patches once, on a branch named lagos.
-if ! git -C "$work/u-boot" rev-parse -q --verify refs/heads/lagos >/dev/null; then
-    git -C "$work/u-boot" switch -qc lagos 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
-    git -C "$work/u-boot" am -q "$work"/../patches/u-boot/*.patch
-fi
+apply() { # directory, commit
+    git -C "$work/$1" rev-parse -q --verify refs/heads/lagos >/dev/null && return
+    git -C "$work/$1" switch -qc lagos "$2"
+    git -C "$work/$1" am -q "$work/../patches/$1"/*.patch
+}
+apply u-boot 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
+apply linux 57216bc21fc5ca27a1331335909f17218b1054a7
