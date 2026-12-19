@@ -47,5 +47,8 @@ grep -qx 'bootmenu_0=Fastboot mode=run do_fastboot' <<< "$env" || bad "menu time
 ! grep -qE '(^|[ =;])ums ' <<< "$env" || bad "environment exposes storage over USB"
 [ "$(head -c 60 $b/u-boot.bin | tail -c 4)" = ARMd ] || bad "no arm64 Image header"
 
+# The stride U-Boot passes to Linux must be the padded one it draws with.
+grep -q 'stride = uc_priv->line_length;' work/u-boot/arch/arm/mach-mediatek/mt6768/init.c ||
+    bad "Linux would be given an unpadded framebuffer stride"
 [ $fail = 0 ] && echo "PASS: lagos U-Boot"
 exit $fail

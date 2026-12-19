@@ -1,0 +1,29 @@
+From 1064b4bbb60c2703f2a403b5508b0c3b6adfc4e9 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 21:12:28 +0100
+Subject: [PATCH] board: mt6768: pass Linux the framebuffer's real stride
+
+The lagos panel pads each line to 2944 bytes; width times pixel size
+gives 2880 and a skewed picture.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ arch/arm/mach-mediatek/mt6768/init.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6768/init.c b/arch/arm/mach-mediatek/mt6768/init.c
+index 3c53c183..c4d871ac 100644
+--- a/arch/arm/mach-mediatek/mt6768/init.c
++++ b/arch/arm/mach-mediatek/mt6768/init.c
+@@ -61,7 +61,7 @@ static int mt6768_setup_simplefb(void *blob)
+ 		return log_ret(-EINVAL);
+ 	}
+ 
+-	stride = uc_priv->xsize * VNBYTES(uc_priv->bpix);
++	stride = uc_priv->line_length;
+ 
+ 	chosen = fdt_find_or_add_subnode(blob, 0, "chosen");
+ 	if (chosen < 0)
+-- 
+2.55.0
+
