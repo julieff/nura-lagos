@@ -47,6 +47,27 @@ To write `boot_b` without touching the phone, from U-Boot or Android:
 
 Both directions were run on this phone: Android booted and matched the backup, then U-Boot passed `tools/check-uboot-live.sh`.
 
+## Debugging a mainline kernel (nothing is written to the phone)
+With the phone in U-Boot's fastboot:
+
+    tools/build-kernel.sh && tools/mkboot-linux.sh   # work/linux-boot.img
+    tools/boot-linux.sh                              # run it from RAM
+    tools/check-linux.sh
+    tools/phone-sh.py "dmesg"                        # any command on the phone
+
+The ways back to U-Boot, none needing a button:
+
+- `tools/phone-sh.py "reboot -f"` (8 s).
+- A hung or panicked kernel: the watchdog resets it.
+- A phone the computer never reaches: after 3 minutes `/init` stops feeding the watchdog. `boot-linux.sh` cancels this by creating `/tmp/stay`; do the same by hand in the phone's shell if you boot without the script.
+- `tools/phone-sh.py "killall -9 watchdog"` forces it (83 s). A plain `killall` switches the watchdog off instead.
+
+The log of the last run is then in `expdb`:
+
+    tools/read-part.sh expdb work/expdb.img && tools/extract-pstore.py work/expdb.img
+
+After a `reboot -f`, the next Linux boot also shows it in `/sys/fs/pstore/`.
+
 ## The bootloader's fastboot (kaeru/LK)
 Enter it with **Volume Down + Power** from off, or `adb reboot bootloader` from Android.
 
