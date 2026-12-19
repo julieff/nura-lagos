@@ -25,8 +25,10 @@ image() { # image, boot directory
     mke2fs -q -F -t ext2 -L pmOS_boot -d "$2" "$t/p1"
     dd if="$t/p1" of="$1" bs=512 seek=2048 conv=notrunc status=none
     rm "$t/p1"
-    local r=$t/root; rm -rf "$r"; mkdir -p "$r/etc/apk"
-    echo "${repo-https://julieff.github.io/nura-lagos/edge}" > "$r/etc/apk/repositories"
+    local r=$t/root; rm -rf "$r"; mkdir -p "$r/etc/apk/repositories.d"
+    # pmbootstrap rewrites this file, so it cannot hold our repository.
+    echo "${rewritten-http://mirror.example/main}" > "$r/etc/apk/repositories"
+    echo "${repo-https://julieff.github.io/nura-lagos/edge}" > "$r/etc/apk/repositories.d/motorola-lagos.list"
     truncate -s 10M "$t/p2"
     mke2fs -q -F -t ext4 -L pmOS_root -d "$r" "$t/p2"
     dd if="$t/p2" of="$1" bs=512 seek=43008 conv=notrunc status=none
@@ -46,5 +48,6 @@ case_ no-dtb fail 'rm $b/dtbs/mediatek/*.dtb'
 case_ no-initramfs fail 'rm $b/initramfs'
 case_ no-extlinux fail 'rm $b/extlinux/extlinux.conf'
 repo=http://mirror.example/edge case_ no-repo fail :
+repo=none rewritten=https://julieff.github.io/nura-lagos/edge case_ repo-in-rewritten-file fail :
 [ $fail = 0 ] && echo "PASS: check-image"
 exit $fail

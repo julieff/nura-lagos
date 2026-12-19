@@ -1,4 +1,0 @@
-#!/bin/sh
-# Add our package repository once.
-url=https://julieff.github.io/nura-lagos/edge
-grep -qxF "$url" /etc/apk/repositories || echo "$url" >> /etc/apk/repositories

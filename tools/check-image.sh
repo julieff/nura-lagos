@@ -46,7 +46,7 @@ import json, sys
 p = json.load(sys.stdin)["partitiontable"]["partitions"][1]
 print(p["start"], p["size"])')
 dd if="$img" of="$t/p2" bs="$sector" skip="$start" count="$size" conv=sparse status=none
-debugfs -R "cat /etc/apk/repositories" "$t/p2" 2>/dev/null |
+debugfs -R "cat /etc/apk/repositories.d/motorola-lagos.list" "$t/p2" 2>/dev/null |
     grep -qx 'https://julieff.github.io/nura-lagos/edge' || bad "the image does not use our package repository"
 [ $fail = 0 ] && echo "PASS: image boots with: $append"
 exit $fail
