@@ -1,0 +1,63 @@
+#!/bin/busybox sh
+# First boot on lagos: USB network, a root shell, and a watchdog. Everything runs
+# from RAM; the internal storage is left untouched. No set -e: a step that fails
+# is logged and the others still run.
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc none /proc
+mount -t sysfs none /sys
+mount -t devtmpfs none /dev
+mkdir -p /dev/pts
+mount -t devpts none /dev/pts
+mount -t configfs none /sys/kernel/config
+mount -t pstore none /sys/fs/pstore
+
+log() {
+    echo "lagos-init: $*" > /dev/kmsg
+    echo "lagos-init: $*" > /dev/tty0
+}
+step() { # name, command
+    name=$1
+    shift
+    if "$@"; then log "$name: ok"; else log "$name: FAILED"; fi
+}
+
+# The bootloader left the watchdog running: without this the phone resets.
+step watchdog watchdog -T 60 -t 10 /dev/watchdog
+
+usb_network() {
+    g=/sys/kernel/config/usb_gadget/lagos
+    mkdir "$g" || return 1
+    echo 0x1d6b > "$g/idVendor"
+    echo 0x0104 > "$g/idProduct"
+    mkdir -p "$g/strings/0x409" "$g/configs/c.1" "$g/functions/ncm.usb0"
+    echo Motorola > "$g/strings/0x409/manufacturer"
+    echo "Moto G06" > "$g/strings/0x409/product"
+    echo lagos > "$g/strings/0x409/serialnumber"
+    ln -s "$g/functions/ncm.usb0" "$g/configs/c.1/" || return 1
+    i=0
+    while udc=$(ls /sys/class/udc | head -n 1); [ -z "$udc" ]; do
+        i=$((i + 1))
+        [ $i -le 100 ] || { log "no USB device controller"; return 1; }
+        sleep 0.1
+    done
+    echo "$udc" > "$g/UDC" || return 1
+    ifconfig "$(cat "$g/functions/ncm.usb0/ifname")" 172.16.42.1 netmask 255.255.255.0 up
+}
+step "USB network" usb_network
+
+cat > /tmp/udhcpd.conf <<CONF
+start 172.16.42.2
+end 172.16.42.10
+interface usb0
+option subnet 255.255.255.0
+lease_file /tmp/udhcpd.leases
+CONF
+step udhcpd udhcpd /tmp/udhcpd.conf
+step telnetd telnetd -l /bin/sh
+
+log "ready: telnet 172.16.42.1"
+while true; do
+    setsid sh -c 'exec sh </dev/tty0 >/dev/tty0 2>&1'
+    sleep 1
+done

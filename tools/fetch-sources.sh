@@ -21,3 +21,9 @@ apply() { # directory, commit
 }
 apply u-boot 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
 apply linux 57216bc21fc5ca27a1331335909f17218b1054a7
+
+# Static busybox for the initramfs. Debian's has telnetd and udhcpd; Alpine's does not.
+bb=$work/busybox.deb
+[ -f "$bb" ] || curl -fsSL -o "$bb" https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.37.0-6%2bb9_arm64.deb
+echo "c833be48abfa16bc19c4966ec93e289ff1ce5d2f1476cad3a57bd105378cd15c  $bb" | sha256sum -c --quiet
+dpkg-deb -x "$bb" "$work/busybox"
