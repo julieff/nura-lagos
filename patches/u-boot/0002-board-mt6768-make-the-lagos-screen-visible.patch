@@ -1,0 +1,59 @@
+From a353408739b9daaa161debbf28c3d16b6a22e419 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 20:30:41 +0100
+Subject: [PATCH 2/2] board: mt6768: make the lagos screen visible
+
+LK hands over with per-pixel alpha enabled, so x8r8g8b8 pixels are
+transparent. Turn that off and drop LK's overlay layer.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ arch/arm/mach-mediatek/mt6768/board.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/arch/arm/mach-mediatek/mt6768/board.c b/arch/arm/mach-mediatek/mt6768/board.c
+index 8febc8e3..7226ef94 100644
+--- a/arch/arm/mach-mediatek/mt6768/board.c
++++ b/arch/arm/mach-mediatek/mt6768/board.c
+@@ -7,15 +7,38 @@
+ 
+ #include <dm.h>
+ #include <env.h>
++#include <dm/ofnode.h>
+ #include <log.h>
+ #include <lmb.h>
++#include <asm/io.h>
+ #include <linux/sizes.h>
+ 
++#define OVL0_BASE		0x1400b000
++#define OVL_SRC_CON		0x02c
++#define OVL_L0_CON		0x030
++#define OVL_CON_AEN		BIT(8)
++
++/*
++ * LK on lagos hands over with per-pixel alpha enabled on the framebuffer
++ * layer and a second, transparent layer on top. U-Boot and Linux write
++ * x8r8g8b8, whose alpha byte is zero, so everything they draw is invisible.
++ */
++static void lagos_fixup_display(void)
++{
++	void __iomem *ovl = (void __iomem *)OVL0_BASE;
++
++	clrbits_le32(ovl + OVL_L0_CON, OVL_CON_AEN);
++	writel(BIT(0), ovl + OVL_SRC_CON);
++}
++
+ int board_init(void)
+ {
+ 	struct udevice *dev;
+ 	int ret;
+ 
++	if (of_machine_is_compatible("motorola,lagos"))
++		lagos_fixup_display();
++
+ 	if (CONFIG_IS_ENABLED(USB_GADGET)) {
+ 		ret = uclass_get_device(UCLASS_USB_GADGET_GENERIC, 0, &dev);
+ 		if (ret) {
+-- 
+2.55.0
+
