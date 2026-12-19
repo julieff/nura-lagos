@@ -1,0 +1,35 @@
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=device-motorola-lagos
+pkgdesc="Motorola Moto G06"
+pkgver=1
+pkgrel=0
+url="https://github.com/julieff/nura-lagos"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	linux-motorola-lagos
+	postmarketos-base
+"
+makedepends="devicepkg-dev"
+source="
+	deviceinfo
+	kernel-cmdline.conf
+	watchdog.conf
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+	install -Dm644 "$srcdir"/watchdog.conf \
+		"$pkgdir"/usr/lib/systemd/system.conf.d/50-motorola-lagos.conf
+}
+
+sha512sums="
+aedc4459d619c00d4840360a37d0aff4b0dd89d1fabd775ebf3e5825566f936ffa30512f13de1c490d4119835a6c9ccb61fe2ccb7789c9794a26cd813fa96599  deviceinfo
+41fdc2152f05adc620b8dfad396db1db113827994b4d54404e00a7c92a4bdb79e6ebc4dc83e26cc8e25ca449ddd88b687d2ddccf37dabd430b43ebfcca4705ae  kernel-cmdline.conf
+eaa855e3a94ce5852f208e54b4408b2547883769af9cef5596664910b3c8ba852afcbae4fbec84d5dffd9bb48cdf9f663ba13a5a09dc7393f8547b4318466953  watchdog.conf
+"

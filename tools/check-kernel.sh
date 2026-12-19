@@ -15,17 +15,8 @@ for o in PANIC_ON_OOPS=y SOFTLOCKUP_DETECTOR=y BOOTPARAM_SOFTLOCKUP_PANIC=1 \
 done
 # The controller takes dr_mode from the device tree in either of these modes.
 grep -qxE 'CONFIG_USB_MUSB_(GADGET|DUAL_ROLE)=y' $b/.config || bad "the USB controller cannot act as a device"
-# No modules in the initramfs, so everything needed is built in.
-for o in MMC_MTK USB_MUSB_MEDIATEK PHY_MTK_TPHY USB_CONFIGFS USB_CONFIGFS_NCM \
-         DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE PSTORE_RAM PSTORE_CONSOLE MEDIATEK_WATCHDOG \
-         DEVTMPFS BLK_DEV_INITRD PACKET UNIX98_PTYS PINCTRL_MT6768 COMMON_CLK_MT6768 MTK_PMIC_WRAP REGULATOR_MT6358; do
-    grep -qx "CONFIG_$o=y" $b/.config || bad "CONFIG_$o is not built in"
-done
-# A built-in gadget driver takes the only USB controller before /init can.
-legacy=$(grep -E '^CONFIG_USB_(ETH|G_NCM|G_SERIAL|G_MULTI|G_ACM_MS|G_HID|G_PRINTER|G_DBGP|G_WEBCAM|ZERO|AUDIO|GADGETFS|MASS_STORAGE|MIDI_GADGET|CDC_COMPOSITE|G_NOKIA)=y' $b/.config || true)
-[ -z "$legacy" ] || bad "built-in gadget driver: $legacy"
-! grep -qx 'CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y' $b/.config || bad "the kernel would keep a hung boot alive"
-grep -qx 'CONFIG_CMDLINE=""' $b/.config || bad "the kernel has a built-in command line"
+. tools/kernel-config-checks.sh
+check_config $b/.config
 
 fdt() { tools/in-docker.sh fdtget "$@" 2>/dev/null || true; }
 want() { local exp=$1; shift; local got; got=$(fdt "$@"); [ "$got" = "$exp" ] || bad "$* is '$got', not '$exp'"; }

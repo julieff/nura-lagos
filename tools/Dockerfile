@@ -6,4 +6,4 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     device-tree-compiler mkbootimg libgnutls28-dev uuid-dev git ca-certificates
 # Kernel build
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    libelf-dev cpio kmod lz4 xz-utils
+    libelf-dev cpio kmod lz4 xz-utils pahole
