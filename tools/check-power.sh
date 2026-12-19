@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the power hardware on a phone running the RAM kernel (telnet shell).
-# Usage: check-power.sh chip|gauge
+# Usage: check-power.sh chip|gauge|charger
 set -uo pipefail
 cd "$(dirname "$0")/.."
 p() { tools/phone-sh.py "$1"; }
@@ -34,5 +34,24 @@ gauge)
     [[ $ua =~ ^-?[0-9]+$ ]] && [ "${ua#-}" -le 3000000 ] || die "current reads '$ua'"
     echo "PASS: $((uv / 1000)) mV, $pct %, $((temp / 10)) C, $((ua / 1000)) mA"
     ;;
-*) die "usage: check-power.sh chip|gauge" ;;
+charger)
+    n=$(bus); [ -n "$n" ] || die "the charger's bus is not there"
+    p 'grep -qx 1 /sys/class/power_supply/sgm4154x-charger/online' || die "no charger supply that is online"
+    r() { local v; v=$(p "i2cget -y -f $n 0x1a $1" | tail -n 1); [[ $v == 0x* ]] || die "cannot read register $1"; echo $((v)); }
+    r0=$(r 0x00) || exit 1; r1=$(r 0x01) || exit 1; r2=$(r 0x02) || exit 1; r4=$(r 0x04) || exit 1
+    r5=$(r 0x05) || exit 1; rd=$(r 0x0d) || exit 1
+    in_ma=$(((r0 & 0x1f) * 100 + 100)); ichg_ma=$(((r2 & 0x3f) * 60)); mv=$((3856 + (r4 >> 3) * 32))
+    [ $((r0 & 0x80)) = 0 ] || die "the input is disconnected (HIZ)"
+    [ $((r1 & 0x10)) != 0 ] || die "charging is switched off"
+    [ $in_ma -le 500 ] || die "input limit ${in_ma} mA, over 500"
+    [ $ichg_ma -le 1000 ] || die "charge current ${ichg_ma} mA, over 1000"
+    [ $mv -le 4400 ] || die "charge voltage ${mv} mV, over 4400"
+    [ $((r5 & 0x30)) = 0 ] || die "the chip's watchdog is on: it would restore 2 A defaults"
+    [ $((rd & 0x01)) != 0 ] || die "temperature protection (JEITA) is off"
+    s=/sys/class/power_supply/mt6358-battery
+    read -r ua pct < <(p "cat $s/current_now $s/capacity" | tr '\n' ' ')
+    [ "${ua:-0}" -gt 20000 ] || [ "${pct:-0}" -ge 95 ] || die "not charging: ${ua:-?} uA at ${pct:-?} %"
+    echo "PASS: ${mv} mV, ${ichg_ma} mA limit, ${in_ma} mA input; battery $((ua / 1000)) mA at ${pct} %"
+    ;;
+*) die "usage: check-power.sh chip|gauge|charger" ;;
 esac
