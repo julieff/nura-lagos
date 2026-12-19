@@ -14,12 +14,9 @@ Power off, unplug, hold **Volume Down + Power**, then plug in USB. From Android,
 | unsigned U-Boot image | **refused** |
 
 The accepted image carries the older release's fingerprint. So `backup/boot_b.img` cannot be flashed back with fastboot.
-`boot_a.img` holds a byte-identical header and kernel (only 36 bytes of signing metadata differ), so it is the fastboot restore candidate for Android (not yet tested on `boot_b`):
+`boot_a.img` was tried on `boot_b` too and is **also refused**. So there is currently **no proven fastboot restore of `boot_b`**; only `boot_a` has ever accepted a flash.
 
-    fastboot flash boot_b backup/boot_a.img
-    fastboot reboot
-
-Do not assume any other partition backup can be flashed with fastboot; only `boot_a` has been accepted.
+Booting is a different matter: kaeru forces LK's verification policy off (`board/motorola/board-lagos.c`, `get_vfy_policy`), so unsigned images written by other means should start.
 
 ## Last resort: download mode
 Power off, unplug, start the command below, then plug in with no buttons held. Verified by reading `misc`; **writing this way is untested**.
