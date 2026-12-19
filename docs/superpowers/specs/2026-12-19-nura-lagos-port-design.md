@@ -9,6 +9,14 @@ What the phone showed overrides the slot, flashing and safety statements further
 - **Open, phase 4:** how to put the system on `userdata`. Neither bootloader's fastboot can do it. Options: a download-mode write (the tool reached about 30 MiB/s), or `dd` from the phase 3 Linux shell over USB networking.
 - **Done, phase 3 (2026-12-19):** mainline 7.4-rc7 boots from RAM (`fastboot boot` in U-Boot) to a shell over USB NCM, with 3.5 GB RAM, the eMMC, the bootloader's framebuffer, watchdog and ramoops. Debug loop in `docs/recovery.md`. The initramfs is a small busybox one, not Nura's, which arrives with the phase 4 packages.
 
+## Phase 4 decisions (2026-12-19)
+
+- The result is a real Nura install made of packages, from our own aports repository that the phone later updates from. Model: Catcrafts' `fp6-img`.
+- Nothing goes upstream: Nura's AI policy forbids it. Codeberg is out too, as it bans mostly AI-written repositories.
+- Hosting: GitHub, with the apk repository on GitHub Pages.
+- The user runs the build steps that need `sudo`.
+- First installed interface: console only. A phone interface comes with phase 5.
+
 ## Context
 Port Nura to the connected, rooted, bootloader-unlocked Moto G06. The kernel is to be close to mainline, not the stock Android GKI kernel.
 
