@@ -31,13 +31,14 @@ done
 tools/kernel-source.sh
 cp work/distfiles/linux-*.tar.gz $pmaports/device/testing/linux-motorola-lagos/
 
+# ui "console", not "none": without a UI package pmbootstrap only offers OpenRC.
+# The console UI defaults to systemd, which is what feeds the watchdog.
 cat > $out/pmbootstrap.cfg <<CFG
 [pmbootstrap]
 aports = $pmaports
 work = $pmwork
 device = motorola-lagos
-ui = none
-systemd = always
+ui = console
 ssh_keys = True
 ssh_key_glob = $root/work/ssh/*.pub
 sudo_timer = True
@@ -61,7 +62,8 @@ pmb kconfig check linux-motorola-lagos
 build() { pmb build --arch aarch64 linux-motorola-lagos device-motorola-lagos motorola-lagos-repo; }
 build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
-PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install
+# --zap: a root filesystem left over from an earlier run keeps its old init.
+PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install --zap
 pmb export $out/export
 cp -L $out/export/motorola-lagos.img $out/motorola-lagos.img
 

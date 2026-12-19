@@ -29,6 +29,10 @@ image() { # image, boot directory
     # pmbootstrap rewrites this file, so it cannot hold our repository.
     echo "${rewritten-http://mirror.example/main}" > "$r/etc/apk/repositories"
     echo "${repo-https://julieff.github.io/nura-lagos/edge}" > "$r/etc/apk/repositories.d/motorola-lagos.list"
+    # The initramfs runs /sbin/init (usr/bin): systemd's package links it.
+    mkdir -p "$r/usr/bin" "$r/usr/lib/systemd"
+    echo systemd > "$r/usr/lib/systemd/systemd"
+    ln -s "${init-../lib/systemd/systemd}" "$r/usr/bin/init"
     truncate -s 10M "$t/p2"
     mke2fs -q -F -t ext4 -L pmOS_root -d "$r" "$t/p2"
     dd if="$t/p2" of="$1" bs=512 seek=43008 conv=notrunc status=none
@@ -49,5 +53,6 @@ case_ no-initramfs fail 'rm $b/initramfs'
 case_ no-extlinux fail 'rm $b/extlinux/extlinux.conf'
 repo=http://mirror.example/edge case_ no-repo fail :
 repo=none rewritten=https://julieff.github.io/nura-lagos/edge case_ repo-in-rewritten-file fail :
+init=/bin/busybox case_ openrc-init fail :
 [ $fail = 0 ] && echo "PASS: check-image"
 exit $fail
