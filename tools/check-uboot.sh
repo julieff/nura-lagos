@@ -62,6 +62,10 @@ for kv in scriptaddr=0x62000000 fdt_addr_r=0x64000000 ramdisk_addr_r=0x66000000 
           kernel_comp_addr_r=0x6c000000 kernel_comp_size=0x4000000; do
     grep -qx "$kv" <<< "$env" || bad "environment lacks $kv"
 done
+# blkmap reads the start block as decimal, but part start prints hex.
+on  CMD_SETEXPR_FMT
+grep -q '^boot_nura=.*setexpr ud_dec fmt %d ${ud_start} && .*linear mmc 0 ${ud_dec} ' <<< "$env" ||
+    bad "blkmap would be given a hex start block"
 grep -q '^boot_nura=.*blkmap map nura .*sysboot blkmap 0:1 ' <<< "$env" || bad "no way to boot Nura from userdata"
 # A comment right after a value line is glued onto the value.
 ! grep -q ' # ' <<< "$env" || bad "a comment ended up inside a variable"
