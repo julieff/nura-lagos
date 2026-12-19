@@ -40,7 +40,10 @@ node=/chosen/framebuffer@781b0000
 [ "$(fdt $b/u-boot.dtb $node format)" = a8r8g8b8 ] || bad "framebuffer format"
 
 env=$(strings $b/u-boot.bin | grep -E '^[A-Za-z_0-9]+=' || true)
-grep -qx 'bootcmd=while true; do run do_fastboot; done' <<< "$env" || bad "default boot must stay in fastboot"
+# Boot Nura unless volume up (the "Home Button") is held; whatever happens, end in fastboot.
+boot='sleep 3; button "Home Button" || run boot_nura; while true; do run do_fastboot; done'
+grep -q "^bootcmd=.*$boot\$" <<< "$env" || bad "bootcmd must try Nura, then stay in fastboot"
+! grep -q '^button_cmd_' <<< "$env" || bad "a held button is taken over before bootcmd"
 grep -qx 'bootdelay=-2' <<< "$env" || bad "a held key must not skip bootcmd"
 grep -qx 'bootmenu_0=Fastboot mode=run do_fastboot' <<< "$env" || bad "menu timeout must land in fastboot"
 ! grep -q saveenv <<< "$env" || bad "environment calls saveenv"
@@ -50,5 +53,17 @@ grep -qx 'bootmenu_0=Fastboot mode=run do_fastboot' <<< "$env" || bad "menu time
 # The stride U-Boot passes to Linux must be the padded one it draws with.
 grep -q 'stride = uc_priv->line_length;' work/u-boot/arch/arm/mach-mediatek/mt6768/init.c ||
     bad "Linux would be given an unpadded framebuffer stride"
+# Nura lives in an image inside userdata: blkmap makes its partitions visible.
+on  BLKMAP
+on  CMD_BLKMAP
+on  CMD_SYSBOOT
+# Load addresses above the fastboot buffer (0x50000000 + 0x10000000).
+for kv in scriptaddr=0x62000000 fdt_addr_r=0x64000000 ramdisk_addr_r=0x66000000 \
+          kernel_comp_addr_r=0x6c000000 kernel_comp_size=0x4000000; do
+    grep -qx "$kv" <<< "$env" || bad "environment lacks $kv"
+done
+grep -q '^boot_nura=.*blkmap map nura .*sysboot blkmap 0:1 ' <<< "$env" || bad "no way to boot Nura from userdata"
+# A comment right after a value line is glued onto the value.
+! grep -q ' # ' <<< "$env" || bad "a comment ended up inside a variable"
 [ $fail = 0 ] && echo "PASS: lagos U-Boot"
 exit $fail

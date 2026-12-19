@@ -33,7 +33,7 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
 - Use `lamulg.bin` with a preloader present: it is rejected (status 7024).
 
 ## What is installed now
-`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. U-Boot shows text and waits in fastboot over USB:
+`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. Three seconds after power-on it maps `userdata` and boots the Nura image in it. **Hold volume up** during those seconds for fastboot; with nothing bootable it ends up there by itself. In fastboot it shows text and waits over USB:
 
 - `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
 - `fastboot oem run:"reset"` restarts it.

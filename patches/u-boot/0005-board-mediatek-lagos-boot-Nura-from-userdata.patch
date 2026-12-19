@@ -1,0 +1,65 @@
+From 178eaf5aeccfe39efc5b4490cff1e7df5fcb2521 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:55:55 +0100
+Subject: [PATCH] board: mediatek: lagos: boot Nura from userdata
+
+Map userdata with blkmap, so the partitions of the image written there show,
+and start its extlinux.conf. Volume up, or nothing to boot, gives fastboot.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ board/mediatek/mt6768/lagos.env | 18 +++++++++++++-----
+ configs/lagos_defconfig         |  1 +
+ 2 files changed, 14 insertions(+), 5 deletions(-)
+
+diff --git a/board/mediatek/mt6768/lagos.env b/board/mediatek/mt6768/lagos.env
+index e2fbc388..4a309640 100644
+--- a/board/mediatek/mt6768/lagos.env
++++ b/board/mediatek/mt6768/lagos.env
+@@ -4,11 +4,22 @@ stderr=serial,vidconsole
+ 
+ bootdelay=-2
+ 
+-# Come straight back if fastboot ends: there is no keyboard to type at a prompt.
+-bootcmd=while true; do run do_fastboot; done
++/* Nura from userdata; volume up, or nothing to boot, gives fastboot. There is no keyboard to type at a prompt. */
++bootcmd=echo "Hold volume up for fastboot..."; sleep 3; button "Home Button" || run boot_nura; while true; do run do_fastboot; done
+ 
+ bootcmd_linux=bootflow scan -b
+ bootcmd_sd=bootflow scan -b mmc1
++
++/* Above the fastboot buffer, which ends at 0x60000000. kernel_addr_r is allocated at start. */
++scriptaddr=0x62000000
++fdt_addr_r=0x64000000
++ramdisk_addr_r=0x66000000
++kernel_comp_addr_r=0x6c000000
++kernel_comp_size=0x4000000
++
++/* Nura is a whole disk image written to userdata: map it so its own partitions show. */
++boot_nura=part start mmc 0 userdata ud_start && part size mmc 0 userdata ud_size && blkmap create nura && blkmap map nura 0 ${ud_size} linear mmc 0 ${ud_start} && sysboot blkmap 0:1 any ${scriptaddr} /extlinux/extlinux.conf
++
+ do_usbacm=setenv stdin serial,button-kbd,mtk-keypad,usbacm; setenv stdout serial,vidconsole,usbacm; setenv stderr serial,vidconsole,usbacm; echo "=> USB ACM mode"
+ do_fastboot=echo "=> SLOWBOOT mode..."; fastboot usb 0
+ 
+@@ -21,6 +32,3 @@ bootmenu_2=Boot Linux (microSD)=run bootcmd_sd
+ bootmenu_3=USB ACM=run do_usbacm
+ bootmenu_4=Reboot=reset
+ bootmenu_5=Power off=poweroff
+-
+-button_cmd_0_name=Home Button
+-button_cmd_0=bootmenu
+diff --git a/configs/lagos_defconfig b/configs/lagos_defconfig
+index 26d350b3..329a3039 100644
+--- a/configs/lagos_defconfig
++++ b/configs/lagos_defconfig
+@@ -19,6 +19,7 @@ CONFIG_SYS_BOOT_GET_KBD=y
+ CONFIG_ANDROID_BOOT_IMAGE_IGNORE_BLOB_ADDR=y
+ CONFIG_TIMESTAMP=y
+ CONFIG_BUTTON_CMD=y
++CONFIG_BLKMAP=y
+ CONFIG_FIT=y
+ CONFIG_FIT_VERBOSE=y
+ CONFIG_FIT_BEST_MATCH=y
+-- 
+2.55.0
+
