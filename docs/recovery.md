@@ -47,6 +47,16 @@ To write `boot_b` without touching the phone, from U-Boot or Android:
 
 Both directions were run on this phone: Android booted and matched the backup, then U-Boot passed `tools/check-uboot-live.sh`.
 
+## Installing Nura
+    tools/nura-build.sh                                    # asks for sudo; work/nura/motorola-lagos.img
+    tools/flash-userdata.sh work/nura/motorola-lagos.img   # ERASES userdata
+
+`flash-userdata.sh` refuses an image that fails `tools/check-image.sh`. It restarts the phone itself from Android or U-Boot's fastboot; from a running Nura, restart it by hand (`ssh user@172.16.42.1`, then `sudo reboot`). After it boots, `tools/check-nura.sh` checks the system over USB.
+
+The build must use a user interface (`ui = console`): with `ui = none` the system runs OpenRC, nothing feeds the watchdog, and the phone resets every 3 minutes. If that happens, hold volume up at the next restart to stay in fastboot.
+
+Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) **and then a factory reset**, because `userdata` no longer holds Android's data.
+
 ## Debugging a mainline kernel (nothing is written to the phone)
 With the phone in U-Boot's fastboot:
 
