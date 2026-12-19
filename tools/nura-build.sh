@@ -56,7 +56,10 @@ echo 'PACKAGER_PRIVKEY="/mnt/pmbootstrap/abuild-config/nura-lagos.rsa"' |
 
 trap 'sudo cat $pmwork/log.txt > $out/build.log 2>/dev/null || true; pmb shutdown >/dev/null 2>&1 || true' EXIT
 pmb kconfig check linux-motorola-lagos
-pmb build --arch aarch64 linux-motorola-lagos device-motorola-lagos motorola-lagos-repo
+# pmbootstrap's cleanup sometimes finds a chroot's /proc still busy and gives up:
+# shut down and try once more. Packages already built are not built again.
+build() { pmb build --arch aarch64 linux-motorola-lagos device-motorola-lagos motorola-lagos-repo; }
+build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
 PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install
 pmb export $out/export
