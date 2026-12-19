@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Assert, over SSH, that the installed Nura system is the one we built.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+p() {
+    ssh -i work/ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=8 \
+        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+        user@172.16.42.1 "$1"
+}
+p true || { echo "FAIL: no SSH login on the phone" >&2; exit 1; }
+fail=0
+bad() { echo "FAIL: $*" >&2; fail=1; }
+r=$(p 'uname -r'); [[ $r == 7.4* ]] || bad "kernel is '$r'"
+p 'grep -qiE "postmarketos|nura" /etc/os-release' || bad "not Nura"
+p 'grep -q pmos_root_uuid /proc/cmdline' || bad "not booted through our boot configuration"
+size=$(p "df -k / | awk 'NR==2 {print \$2}'"); [ "${size:-0}" -gt 10000000 ] || bad "root filesystem is ${size:-?} kB: not grown to fill userdata"
+for n in linux-motorola-lagos device-motorola-lagos motorola-lagos-repo; do
+    p "apk info -e $n >/dev/null" || bad "package $n is missing"
+done
+p 'grep -q julieff.github.io /etc/apk/repositories.d/motorola-lagos.list' || bad "our repository is not configured"
+# A watchdog nobody feeds would have reset the phone well before this.
+up=$(p 'cut -d. -f1 /proc/uptime')
+[ "${up:-0}" -ge 300 ] || { sleep $((300 - ${up:-0})); }
+up=$(p 'cut -d. -f1 /proc/uptime'); [ "${up:-0}" -ge 300 ] || bad "the phone restarted within 5 minutes (up ${up:-?} s)"
+state=$(p 'systemctl is-system-running')
+[ "$state" = running ] || bad "system is $state: $(p 'systemctl --failed --no-legend --plain' | awk '{print $1}' | tr '\n' ' ')"
+[ $fail = 0 ] && echo "PASS: Nura $r, root $((size / 1024 / 1024)) GiB, up $up s"
+exit $fail

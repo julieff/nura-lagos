@@ -5,6 +5,7 @@ tools=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 cat > "$t/antumbra" <<'FAKE'
 #!/usr/bin/env bash
+echo "$*" >> "$(dirname "$0")/calls"
 case " $* " in
     *" reboot "*) exit 0 ;;
 esac
@@ -35,4 +36,10 @@ echo img > "$t/boot.img"
 FAKE=ok "$tools/flash-boot.sh" "$t/boot.img" >/dev/null 2>&1 || fail "good write exited non-zero"
 ! FAKE=hang "$tools/flash-boot.sh" "$t/boot.img" >/dev/null 2>"$t/err" || fail "hung write exited zero"
 grep -q 'write failed' "$t/err" || fail "hung write: no clear message"
+# userdata is only written when the image passes its check.
+: > "$t/calls"
+! FAKE=ok CHECK_IMAGE=false "$tools/flash-userdata.sh" "$t/boot.img" >/dev/null 2>&1 || fail "bad image: exit zero"
+[ ! -s "$t/calls" ] || fail "bad image: the phone was touched"
+FAKE=ok CHECK_IMAGE=true "$tools/flash-userdata.sh" "$t/boot.img" >/dev/null 2>&1 || fail "userdata write failed"
+grep -q ' download .* userdata ' "$t/calls" || fail "userdata was not the partition written"
 echo "PASS: download-mode tools"
