@@ -14,6 +14,14 @@ off() { ! grep -qx "CONFIG_$1=y" $b/.config || bad "CONFIG_$1 must be off"; }
 off FASTBOOT_CMD_OEM_FORMAT
 off FASTBOOT_MMC_BOOT_SUPPORT
 off FASTBOOT_FLASH
+# `fastboot oem run:` runs any command, so the writers must not be built at all.
+for o in MMC_WRITE MMC_HW_PARTITIONING SUPPORT_EMMC_BOOT SUPPORT_EMMC_RPMB CMD_MMC_RPMB \
+         CMD_BKOPS_ENABLE CMD_GPT CMD_BCB CMD_WRITE FAT_WRITE EXT4_WRITE CMD_USB_MASS_STORAGE; do
+    off $o
+done
+# A button press must not drop to a prompt that has no keyboard.
+off CMD_FASTBOOT_ABORT_KEYED
+on  HUSH_PARSER
 on  ENV_IS_NOWHERE
 off ENV_IS_IN_MMC
 on  LINUX_KERNEL_IMAGE_HEADER
@@ -32,10 +40,11 @@ node=/chosen/framebuffer@781b0000
 [ "$(fdt $b/u-boot.dtb $node format)" = a8r8g8b8 ] || bad "framebuffer format"
 
 env=$(strings $b/u-boot.bin | grep -E '^[A-Za-z_0-9]+=' || true)
-grep -qx 'bootcmd_normal=run do_fastboot' <<< "$env" || bad "default boot must wait in fastboot"
+grep -qx 'bootcmd=while true; do run do_fastboot; done' <<< "$env" || bad "default boot must stay in fastboot"
+grep -qx 'bootdelay=-2' <<< "$env" || bad "a held key must not skip bootcmd"
 grep -qx 'bootmenu_0=Fastboot mode=run do_fastboot' <<< "$env" || bad "menu timeout must land in fastboot"
 ! grep -q saveenv <<< "$env" || bad "environment calls saveenv"
-! grep -qE 'ums 0 mmc 0' <<< "$env" || bad "environment exposes the eMMC over USB"
+! grep -qE '(^|[ =;])ums ' <<< "$env" || bad "environment exposes storage over USB"
 [ "$(head -c 60 $b/u-boot.bin | tail -c 4)" = ARMd ] || bad "no arm64 Image header"
 
 [ $fail = 0 ] && echo "PASS: lagos U-Boot"

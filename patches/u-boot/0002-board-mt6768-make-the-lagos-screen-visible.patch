@@ -1,7 +1,7 @@
 From a353408739b9daaa161debbf28c3d16b6a22e419 Mon Sep 17 00:00:00 2001
 From: julieff <julieff@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 20:30:41 +0100
-Subject: [PATCH 2/2] board: mt6768: make the lagos screen visible
+Subject: [PATCH 2/3] board: mt6768: make the lagos screen visible
 
 LK hands over with per-pixel alpha enabled, so x8r8g8b8 pixels are
 transparent. Turn that off and drop LK's overlay layer.

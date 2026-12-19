@@ -1,36 +1,57 @@
 # Recovery (lagos)
 
-The backup is in `backup/` (private, not in git). Check it with `tools/verify-backup.sh`.
+## If the phone does not start or does nothing
+This works whatever `boot_b` contains, because it uses the preloader, which we never write.
 
-## What is installed now
-`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. U-Boot shows text on screen and waits in fastboot over USB; `fastboot oem run:"<command>"` runs U-Boot commands, `fastboot oem console` prints their output, and `fastboot oem run:"reset"` restarts it. A new U-Boot is installed with the download-mode command below, naming `work/uboot-boot.img`.
+1. Unplug the phone.
+2. Hold **all three buttons for 10 seconds**, then release. This switches it off, even when U-Boot is hung or the screen is black. If it starts again, repeat.
+3. Run the restore command below.
+4. Plug the USB cable in with no buttons held. The command picks the phone up by itself.
+5. When it says `Download complete!`, hold all three buttons for 10 seconds, release, and power on.
 
-## Restoring Android: download mode (verified)
-Power off, unplug, start the command, then plug in with no buttons held. Writes `boot_b` in seconds; verified by writing the backup and matching its SHA-256 from Android.
+Restore Android (writes your own `boot_b` backup, a few seconds):
 
     B=tanuki-lagos-v1.1.0/bin
     $B/antumbra -v --disable-exploits carbonara download --da $B/lagos.bin --pl $B/preloader_lagos.bin boot_b backup/boot_b.img
 
-Afterwards hold all three buttons for 10 seconds, then power on.
+Verified on this phone: Android booted and `boot_b` matched the backup's SHA-256.
 
-- `upload <partition> out.img` in place of `download` reads a partition.
-- Do not use `lamulg.bin` here: the preloader rejects it (status 7024).
-- Needs a udev rule for USB vendor `0e8d` (group `plugdev`).
-- **Never run `tanuki.sh`**: it erases the preloader.
+## Once on the computer
+Allow access to the phone in download mode:
 
-## Fastboot: cannot restore `boot_b`
-Enter it with **Volume Down + Power** from off, or `adb reboot bootloader`.
+    echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0e8d", MODE="0660", GROUP="plugdev"' | sudo tee /etc/udev/rules.d/52-mediatek.rules && sudo udevadm control --reload
 
-The bootloader refuses images at flash time (`No permission, failed to flash this image in secure phone` in `expdb`; `fastboot` only says `unknown reason`). Refused on `boot_b`: its own backup, `boot_a.img`, and unsigned U-Boot. Accepted: `boot_a.img` on `boot_a`.
+The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not in git**. Keep a copy of it and of `backup/`. These are the files that worked (SHA-256):
 
-kaeru does force verification at boot off (`get_vfy_policy`), so unsigned images written in download mode should start.
+    1c519c4e7e0e6ad152444cadfce87dbc0de8fe649564215abcb74aabacb8ddc2  bin/antumbra
+    e564554d2188d8b4b74cbb6e8ad6d5602ab51915f7b0d819ae28b9f846144a93  bin/lagos.bin
+    ef4918b7a97aa9656612c91a3a546025db380116bcee021f614091fef2f626aa  bin/preloader_lagos.bin
 
-## Facts from the drill
-- `fastboot boot` is not supported (`unknown command`).
-- We stay on slot B. Slot A's preloader and firmware differ from B's (only `lk` matches) and have not been booted since an update; slot A retry count is 0.
-- `adb reboot bootloader` leaves `bootonce-bootloader` at the start of `misc`.
+## Do not
+- Run `tanuki.sh`: it erases the preloader.
+- Run `fastboot set_active a`: slot A's preloader and firmware are stale and untested. If it was ever done, `fastboot set_active b` goes back.
+- Use `lamulg.bin` with a preloader present: it is rejected (status 7024).
 
-## Facts from the first U-Boot boot
-- LK hands over with per-pixel alpha on the framebuffer layer, so zero-alpha pixels are invisible. U-Boot switches it off (`patches/u-boot/0002`).
+## What is installed now
+`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. U-Boot shows text and waits in fastboot over USB:
+
+- `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
+- `fastboot oem run:"reset"` restarts it.
+- It is built without eMMC write commands.
+
+A new U-Boot is installed with the download command above, naming `work/uboot-boot.img`. Starting that command and then sending `reset` over USB needs no buttons, because the preloader listens briefly at every start.
+
+## The bootloader's fastboot (kaeru/LK)
+Enter it with **Volume Down + Power** from off, or `adb reboot bootloader` from Android.
+
+It refuses most images at flash time (`No permission, failed to flash this image in secure phone` in `expdb`; `fastboot` only says `unknown reason`). Refused on `boot_b`: its own backup, `boot_a.img`, and unsigned U-Boot. **It cannot restore Android.** `fastboot boot` is not supported.
+
+To force the phone into it from download mode (from the tool's documentation, **untested here**):
+`... download --da $B/lagos.bin --pl $B/preloader_lagos.bin misc $B/boot-bootloader.bin`
+
+## Facts
+- `tools/verify-backup.sh` checks `backup/`.
+- Slot b reported `slot-successful:b: yes` (retry count 1) on 2026-12-19, so LK has no reason to fall back to slot A. Check it again with `fastboot getvar slot-successful:b` when next in LK's fastboot.
+- LK hands over with per-pixel alpha on the framebuffer layer, so zero-alpha pixels are invisible. U-Boot switches it off (`patches/u-boot/`).
 - Loading a new U-Boot into RAM with `fastboot stage` + `booti` resets the phone instead.
 - U-Boot reset once while `oem console` was printing a long `dm tree`; not reproduced or explained.
