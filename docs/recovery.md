@@ -2,33 +2,25 @@
 
 The backup is in `backup/` (private, not in git). Check it with `tools/verify-backup.sh`.
 
-## Normal way back: fastboot
-Power off, unplug, hold **Volume Down + Power**, then plug in USB. From Android, `adb reboot bootloader` does the same.
-
-**The bootloader refuses most images at flash time** (`No permission, failed to flash this image in secure phone` in `expdb`), with `fastboot` reporting only `unknown reason`:
-
-| Image | Result |
-|---|---|
-| `boot_a.img` (release VVOB35.78-158) | accepted |
-| `boot_b.img` (release VVOBS35.78-158-1, the running one) | **refused** |
-| unsigned U-Boot image | **refused** |
-
-The accepted image carries the older release's fingerprint. So `backup/boot_b.img` cannot be flashed back with fastboot.
-`boot_a.img` was tried on `boot_b` too and is **also refused**. So there is currently **no proven fastboot restore of `boot_b`**; only `boot_a` has ever accepted a flash.
-
-Booting is a different matter: kaeru forces LK's verification policy off (`board/motorola/board-lagos.c`, `get_vfy_policy`), so unsigned images written by other means should start.
-
-## Last resort: download mode
-Power off, unplug, start the command below, then plug in with no buttons held. Verified by reading `misc`; **writing this way is untested**.
+## Restoring Android: download mode (verified)
+Power off, unplug, start the command, then plug in with no buttons held. Writes `boot_b` in seconds; verified by writing the backup and matching its SHA-256 from Android.
 
     B=tanuki-lagos-v1.1.0/bin
-    $B/antumbra -v --disable-exploits carbonara upload --da $B/lagos.bin --pl $B/preloader_lagos.bin <partition> out.img
+    $B/antumbra -v --disable-exploits carbonara download --da $B/lagos.bin --pl $B/preloader_lagos.bin boot_b backup/boot_b.img
 
+Afterwards hold all three buttons for 10 seconds, then power on.
+
+- `upload <partition> out.img` in place of `download` reads a partition.
 - Do not use `lamulg.bin` here: the preloader rejects it (status 7024).
-- The same tool's `download` command writes a partition.
 - Needs a udev rule for USB vendor `0e8d` (group `plugdev`).
-- If the phone is stuck, hold all three buttons for 10 seconds.
 - **Never run `tanuki.sh`**: it erases the preloader.
+
+## Fastboot: cannot restore `boot_b`
+Enter it with **Volume Down + Power** from off, or `adb reboot bootloader`.
+
+The bootloader refuses images at flash time (`No permission, failed to flash this image in secure phone` in `expdb`; `fastboot` only says `unknown reason`). Refused on `boot_b`: its own backup, `boot_a.img`, and unsigned U-Boot. Accepted: `boot_a.img` on `boot_a`.
+
+kaeru does force verification at boot off (`get_vfy_policy`), so unsigned images written in download mode should start.
 
 ## Facts from the drill
 - `fastboot boot` is not supported (`unknown command`).
