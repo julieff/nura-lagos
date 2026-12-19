@@ -24,7 +24,7 @@
 
 | Item | Value |
 |---|---|
-| Charger | 0x6b on `i2c7`; stock names it `sgm,sc89602D` and `sgm,sgm41542s`; IRQ GPIO20, enable GPIO166 (active low) |
+| Charger | SGM41512SD at **0x1a** on the `i2c7` pins (Task 1; the device tree's 0x6b entry is not fitted). IRQ GPIO20, enable GPIO166 per the 0x6b entry, unconfirmed |
 | Also listed on `i2c7` | husb320 0x21, aw35616 0x60 (alternatives; not all fitted) |
 | Battery | about 5280 mAh; OCV table `battery0_profile_t2` (25 °C) in `dtbo_b` |
 | Stock JEITA | 4.50 V from 15 to 45 °C, 4.20 V outside it, 4.04 V below 0 °C; stops below 0 and above 60 °C |

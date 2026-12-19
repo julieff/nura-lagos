@@ -7,17 +7,22 @@ p() { tools/phone-sh.py "$1"; }
 die() { echo "FAIL: $*" >&2; exit 1; }
 p true >/dev/null 2>&1 || die "no shell on the phone: run tools/boot-linux.sh"
 
-# The bus the charger is on, found by its controller's address, not its number.
+# The charger's bus, found by its device tree node, not its number.
 bus() {
-    p 'ls -d /sys/bus/platform/devices/11004000.i2c/i2c-* 2>/dev/null' | sed -n 's/.*i2c-\([0-9]*\).*/\1/p' | head -n 1
+    p 'for d in /sys/bus/i2c/devices/i2c-*; do [ -d $d/of_node ] && grep -qs i2c-gpio $d/of_node/compatible && echo ${d##*-}; done' | head -n 1
 }
 
 case ${1:-} in
 chip)
-    n=$(bus); [ -n "$n" ] || die "i2c7 (11004000) is not there"
-    # A read only: -y skips the question, nothing is written but the register number.
-    id=$(p "i2cget -y -f $n 0x6b 0x0b") || die "no answer from the charger at 0x6b on bus $n"
-    echo "PASS: charger on bus $n, register 0x0b = $(echo "$id" | tail -n 1)"
+    n=$(bus); [ -n "$n" ] || die "the charger's bus is not there"
+    # Reads only. A broken bus answers at every address and reads back zeros,
+    # so only a few responders and the right part number count as working.
+    found=$(p "i2cdetect -y -r $n" | tail -n +2 | cut -c5- | grep -oE '\b[0-9a-f]{2}\b' | wc -l)
+    [ "$found" -ge 1 ] && [ "$found" -le 8 ] || die "$found addresses answer on bus $n: the bus is not working"
+    # SGM41512SD, as the stock kernel reads it.
+    id=$(p "i2cget -y -f $n 0x1a 0x0b" | tail -n 1) || die "no answer from the charger at 0x1a on bus $n"
+    [ "$id" = 0x71 ] || die "register 0x0b reads $id, not the SGM41512SD's 0x71"
+    echo "PASS: charger 0x1a on bus $n, part 0x71"
     ;;
 *) die "usage: check-power.sh chip" ;;
 esac
