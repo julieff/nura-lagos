@@ -5,12 +5,21 @@ The backup is in `backup/` (private, not in git). Check it with `tools/verify-ba
 ## Normal way back: fastboot
 Power off, unplug, hold **Volume Down + Power**, then plug in USB. From Android, `adb reboot bootloader` does the same.
 
-Restore Android's kernel, which U-Boot replaces:
+**The bootloader refuses most images at flash time** (`No permission, failed to flash this image in secure phone` in `expdb`), with `fastboot` reporting only `unknown reason`:
 
-    fastboot flash boot_b backup/boot_b.img
+| Image | Result |
+|---|---|
+| `boot_a.img` (release VVOB35.78-158) | accepted |
+| `boot_b.img` (release VVOBS35.78-158-1, the running one) | **refused** |
+| unsigned U-Boot image | **refused** |
+
+The accepted image carries the older release's fingerprint. So `backup/boot_b.img` cannot be flashed back with fastboot.
+`boot_a.img` holds a byte-identical header and kernel (only 36 bytes of signing metadata differ), so it is the fastboot restore candidate for Android (not yet tested on `boot_b`):
+
+    fastboot flash boot_b backup/boot_a.img
     fastboot reboot
 
-Any other partition restores the same way: `fastboot flash <partition> backup/<partition>.img`. Flashing was verified by rewriting `boot_a` with its own contents.
+Do not assume any other partition backup can be flashed with fastboot; only `boot_a` has been accepted.
 
 ## Last resort: download mode
 Power off, unplug, start the command below, then plug in with no buttons held. Verified by reading `misc`; **writing this way is untested**.
