@@ -1,0 +1,28 @@
+# Lets an installed phone take updates from our own repository: its signing key
+# and, through the install scripts, its address in /etc/apk/repositories.
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=motorola-lagos-repo
+pkgver=1
+pkgrel=0
+pkgdesc="Package repository for the Motorola Moto G06 port"
+url="https://github.com/julieff/nura-lagos"
+license="MIT"
+arch="noarch"
+options="!check"
+install="$pkgname.post-install $pkgname.post-upgrade"
+source="
+	nura-lagos.rsa.pub
+	$pkgname.post-install
+	$pkgname.post-upgrade
+"
+
+package() {
+	install -Dm644 "$srcdir"/nura-lagos.rsa.pub \
+		"$pkgdir"/etc/apk/keys/nura-lagos.rsa.pub
+}
+
+sha512sums="
+1427a16f4819d0eb85e70f9a0006a5b6e810709a919382fdd939c708f520a4c05f3745f568d392093e9ccc70f9823f23487c8e17bdd8bca193e3e34d3153901d  nura-lagos.rsa.pub
+70f15dcf96bb791c0e6de11f695d870df681ef79bed6ec106465b37a50b71d81f1bd60ca249247e66f39ab574f391d2d1a8a96145e57d4c39493b4e0ea0d4587  motorola-lagos-repo.post-install
+70f15dcf96bb791c0e6de11f695d870df681ef79bed6ec106465b37a50b71d81f1bd60ca249247e66f39ab574f391d2d1a8a96145e57d4c39493b4e0ea0d4587  motorola-lagos-repo.post-upgrade
+"

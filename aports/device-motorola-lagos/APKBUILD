@@ -10,6 +10,7 @@ options="!check !archcheck"
 depends="
 	linux-motorola-lagos
 	postmarketos-base
+	motorola-lagos-repo
 "
 makedepends="devicepkg-dev"
 source="
