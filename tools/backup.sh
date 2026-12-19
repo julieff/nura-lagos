@@ -3,7 +3,10 @@
 # The result holds IMEI and calibration data: keep it private.
 set -euo pipefail
 umask 077
-out=${1:-"$(dirname "$0")/../backup"}
+final=${1:-"$(dirname "$0")/../backup"}
+# Work beside the target: a good backup is never written over.
+out=$final.new
+rm -rf "$out"
 mkdir -p "$out"
 
 # Run a command as root on the phone. -n keeps adb off our loop's stdin.
@@ -44,3 +47,8 @@ done <<< "$list"
 
 echo gpt
 save gpt 17408 "dd if=/dev/block/mmcblk0 bs=512 count=34 2>/dev/null"
+
+touch "$out/complete"
+if [ -e "$final" ]; then mv "$final" "$final.$(date +%Y%m%d-%H%M%S)"; fi
+mv "$out" "$final"
+echo "backup written to $final"

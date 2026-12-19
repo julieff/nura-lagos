@@ -3,6 +3,7 @@
 set -euo pipefail
 dir=${1:-"$(dirname "$0")/../backup"}
 [ -s "$dir/partitions.txt" ] && [ -s "$dir/SHA256SUMS" ] || { echo "no backup in $dir" >&2; exit 1; }
+[ -f "$dir/complete" ] || { echo "$dir was not finished" >&2; exit 1; }
 cd "$dir"
 fail=0
 while read -r name size; do
