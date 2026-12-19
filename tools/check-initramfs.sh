@@ -18,11 +18,11 @@ busybox sh -n "$t/init" 2>/dev/null || bad "/init has a syntax error"
 # while, unless the computer has left its mark.
 fn=$(sed -n '/^deadman() {/,/^}/p' "$t/init")
 deadman() { # stay-file
-    busybox sh -c 'log() { :; }; sleep() { :; }; killall() { echo "killall $*"; }
+    busybox sh -c 'log() { :; }; sleep() { :; }; killall() { echo "killall $*"; }; reboot() { echo "reboot $*"; }
 '"$fn"'
 deadman "$1"' sh "$1" 2>/dev/null || true
 }
-[ "$(deadman "$t/absent")" = "killall -9 watchdog" ] || bad "no reset without host contact"
+[ "$(deadman "$t/absent")" = $'killall -9 watchdog\nreboot -f' ] || bad "no reset without host contact"
 touch "$t/present"
 [ -n "$fn" ] && [ -z "$(deadman "$t/present")" ] || bad "resets although the host made contact"
 grep -q '^deadman /tmp/stay &' "$t/init" || bad "/init does not start the dead-man timer"

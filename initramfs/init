@@ -33,6 +33,9 @@ deadman() { # stay-file
     [ -e "$1" ] && return
     log "no host contact, resetting"
     killall -9 watchdog
+    # Only if no watchdog is running to do it: its reset also keeps the log.
+    sleep 120
+    reboot -f
 }
 deadman /tmp/stay &
 

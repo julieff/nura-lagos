@@ -58,7 +58,9 @@ With the phone in U-Boot's fastboot:
 The ways back to U-Boot, none needing a button:
 
 - `tools/phone-sh.py "reboot -f"` (8 s).
-- A hung or panicked kernel: the watchdog resets it.
+- A panic, an oops, a locked CPU or a stuck task: the kernel panics and stops, and the watchdog resets it (43 s measured for a panic).
+- A kernel that hangs before `/init` runs: the watchdog resets it.
+- Do not add `panic=10` to the command line: that restart leaves no log in `expdb`.
 - A phone the computer never reaches: after 3 minutes `/init` stops feeding the watchdog. `boot-linux.sh` cancels this by creating `/tmp/stay`; do the same by hand in the phone's shell if you boot without the script.
 - `tools/phone-sh.py "killall -9 watchdog"` forces it (83 s). A plain `killall` switches the watchdog off instead.
 
@@ -67,6 +69,8 @@ The log of the last run is then in `expdb`:
     tools/read-part.sh expdb work/expdb.img && tools/extract-pstore.py work/expdb.img
 
 After a `reboot -f`, the next Linux boot also shows it in `/sys/fs/pstore/`.
+
+A hang these detectors miss (for example a dead USB link while the rest runs) still needs the three-button hold once `/tmp/stay` exists.
 
 ## The bootloader's fastboot (kaeru/LK)
 Enter it with **Volume Down + Power** from off, or `adb reboot bootloader` from Android.

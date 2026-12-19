@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 tools/check-kernel.sh
 tools/build-initramfs.sh
 tools/check-initramfs.sh
-cmdline="clk_ignore_unused pd_ignore_unused console=tty0 panic=10"
+cmdline="clk_ignore_unused pd_ignore_unused console=tty0"
 # A root= would point the kernel at one of the phone's own partitions.
 [[ " $cmdline" != *" root="* ]] || { echo "command line must not set root=" >&2; exit 1; }
 b=work/build-linux/arch/arm64/boot

@@ -8,6 +8,11 @@ dtb=$b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dtb
 [ -f $img ] && [ -f $img.gz ] && [ -f $b/.config ] && [ -f $dtb ] || { echo "no kernel build in $b" >&2; exit 1; }
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
+# A kernel that half-works must panic, so that it restarts and leaves a log.
+for o in PANIC_ON_OOPS=y SOFTLOCKUP_DETECTOR=y BOOTPARAM_SOFTLOCKUP_PANIC=1 \
+         DETECT_HUNG_TASK=y BOOTPARAM_HUNG_TASK_PANIC=1; do
+    grep -qx "CONFIG_$o" $b/.config || bad "CONFIG_$o is not set"
+done
 # The controller takes dr_mode from the device tree in either of these modes.
 grep -qxE 'CONFIG_USB_MUSB_(GADGET|DUAL_ROLE)=y' $b/.config || bad "the USB controller cannot act as a device"
 # No modules in the initramfs, so everything needed is built in.
