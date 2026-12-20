@@ -33,6 +33,8 @@ done
 [[ $(entry fdt) == *mt6768-motorola-lagos.dtb ]] || bad "the device tree is not lagos"
 append=$(entry append)
 [[ " $append" != *" root="* && " $append" != *" panic="* ]] || bad "append sets root= or panic="
+# The initramfs starts plymouthd on "splash", whatever plymouth.enable says.
+[[ " $append " != *" splash "* ]] || bad "splash starts Plymouth: its crash on quit can keep the greeter away"
 [[ " $append " == *" plymouth.enable=0 "* ]] || bad "Plymouth is on: its crash on quit can keep the greeter away"
 [[ " $append " == *" mem_sleep_default=s2idle "* ]] || bad "suspend defaults to deep, which never wakes up"
 "$(dirname "$0")/check-kernel-size.sh" "$file_kernel" || fail=1

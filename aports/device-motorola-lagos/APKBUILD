@@ -4,7 +4,7 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=4
+pkgrel=5
 url="https://github.com/julieff/nura-lagos"
 license="MIT"
 arch="aarch64"
@@ -49,7 +49,7 @@ nonfree_firmware() {
 
 sha512sums="
 aedc4459d619c00d4840360a37d0aff4b0dd89d1fabd775ebf3e5825566f936ffa30512f13de1c490d4119835a6c9ccb61fe2ccb7789c9794a26cd813fa96599  deviceinfo
-57327f0fe1abaf3093794b815beb47d109d9ebd991463654d9e3d87b757daf112c1dfdd5776047dea10d9653edb80fba5d1177d8172e9ef3dc7076af1e16ad53  kernel-cmdline.conf
+26f2980f20709701ea7ac49b330fcfcf54eaaafc27bdfb537398d8b441fb46b119a013eae40cc86a63907fdbcc3874761209ad7659bb58dfccb4c9228ee1b05e  kernel-cmdline.conf
 eaa855e3a94ce5852f208e54b4408b2547883769af9cef5596664910b3c8ba852afcbae4fbec84d5dffd9bb48cdf9f663ba13a5a09dc7393f8547b4318466953  watchdog.conf
 7a8ae43269c47545770f331608c11334c25ace0aefa0e7641b956ad101129e93e2132add4505ad8c594c47dfd8015e43171d1f2cd3843bef7ae2252bb035dde7  clock-floor.sh
 15148373c0249541b57b8e9ee399ce6c03d1e8ff0f6409d86920eb7ea456b619502cb5732d52e3538580ea303989b39aa76ef3d1294b3845b109be130ca0ff3f  clock-floor.service
