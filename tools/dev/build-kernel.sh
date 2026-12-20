@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the lagos kernel and device tree into work/build-linux.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 tools/in-docker.sh bash -ec '
     export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     o=/src/work/build-linux

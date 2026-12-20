@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert that the built kernel can do what a first boot on lagos needs.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 b=work/build-linux
 img=$b/arch/arm64/boot/Image
 dtb=$b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dtb
@@ -15,7 +15,7 @@ for o in PANIC_ON_OOPS=y SOFTLOCKUP_DETECTOR=y BOOTPARAM_SOFTLOCKUP_PANIC=1 \
 done
 # The controller takes dr_mode from the device tree in either of these modes.
 grep -qxE 'CONFIG_USB_MUSB_(GADGET|DUAL_ROLE)=y' $b/.config || bad "the USB controller cannot act as a device"
-. tools/kernel-config-checks.sh
+. tools/dev/kernel-config-checks.sh
 check_config $b/.config
 
 fdt() { tools/in-docker.sh fdtget "$@" 2>/dev/null || true; }

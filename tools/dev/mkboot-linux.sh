@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Pack kernel, initramfs and device tree into work/linux-boot.img for `fastboot boot`.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-tools/check-kernel.sh
-tools/build-initramfs.sh
-tools/check-initramfs.sh
+cd "$(dirname "$0")/../.."
+tools/dev/check-kernel.sh
+tools/dev/build-initramfs.sh
+tools/dev/check-initramfs.sh
 cmdline="clk_ignore_unused pd_ignore_unused console=tty0"
 # A root= would point the kernel at one of the phone's own partitions.
 [[ " $cmdline" != *" root="* ]] || { echo "command line must not set root=" >&2; exit 1; }

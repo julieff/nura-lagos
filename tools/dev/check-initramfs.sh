@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert that the initramfs can start on the phone and leaves the eMMC alone.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 img=work/initramfs.cpio.gz
 [ -f $img ] || { echo "no $img" >&2; exit 1; }
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert, over SSH, that the installed Nura system is the one we built.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 p() {
     ssh -i work/ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=8 \
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \

@@ -3,7 +3,7 @@
 # been suspended at least once this boot (Phosh: top panel, power, Suspend).
 # Suspending needs root or the active seat, so this script only reads.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 p() {
     ssh -i work/ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=8 \
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \

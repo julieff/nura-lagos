@@ -39,8 +39,14 @@ The stock bootloader starts U-Boot from `boot_b`. U-Boot finds the Nura image in
 ## Building
 
     tools/fetch-sources.sh        # kernel and U-Boot at pinned commits, latest pmaports
-    tools/build-uboot.sh          # in Docker
-    tools/mkboot-uboot.sh         # work/uboot-boot.img
+
+Then U-Boot, built in Docker and packed as `work/uboot-boot.img`:
+
+    tools/in-docker.sh sh -c 'm="make -C work/u-boot O=../build-lagos CROSS_COMPILE=aarch64-linux-gnu-"; $m lagos_defconfig && $m -j$(nproc)'
+    gzip -n9c work/build-lagos/u-boot.bin > work/u-boot.bin.gz
+    tools/in-docker.sh mkbootimg --header_version 4 --kernel work/u-boot.bin.gz -o work/uboot-boot.img
+
+U-Boot is the part that can write the phone's storage, so check a build you changed with `tools/dev/check-uboot.sh` before you flash it.
 
 The packages are signed. The committed public key is ours, and only we have the private half. To build your own, delete `aports/motorola-lagos-repo/nura-lagos.rsa.pub`, change the address in `motorola-lagos.list` to your own repository (or one that does not exist), then:
 
@@ -50,7 +56,7 @@ The packages are signed. The committed public key is ours, and only we have the 
     tools/nura-setup.sh           # once; uses sudo
     tools/nura-build.sh           # uses sudo; asks for the phone's login password
 
-If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/check-image.sh` and `tools/check-nura.sh` expect.
+If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/dev/check-image.sh` and `tools/dev/check-nura.sh` expect.
 
 The kernel source is packed from the fetched tree with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.
 
@@ -65,7 +71,7 @@ From then on an image is flashed with plain fastboot. Power on holding **volume 
     fastboot flash userdata motorola-lagos.img            # ERASES userdata
     fastboot reboot
 
-U-Boot's fastboot writes only `boot_b` and `userdata`; it refuses every other partition. (`tools/flash-userdata.sh` writes the image through download mode instead.)
+U-Boot's fastboot writes only `boot_b` and `userdata`; it refuses every other partition.
 
 The first boot shows the Phosh login. After it boots, you can also connect the USB cable and log in:
 
@@ -86,7 +92,8 @@ An installed phone already knows this package repository. Once it is published, 
 | `aports/` | Our packages: kernel, device, repository |
 | `patches/u-boot/` | U-Boot changes for this phone |
 | `linux/` | Kernel configuration fragments |
-| `tools/` | Build, flash and check scripts |
+| `tools/` | Backup, build and flash scripts |
+| `tools/dev/` | For working on the port: test kernels from RAM, hardware and package checks |
 | `docs/` | Recovery notes, design and plans |
 
 ## Licence

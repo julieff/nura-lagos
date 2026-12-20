@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert that the lagos U-Boot build is the one we are willing to boot.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 b=work/build-lagos
 [ -f $b/u-boot.bin ] && [ -f $b/.config ] && [ -f $b/u-boot.dtb ] ||
     { echo "no build in $b" >&2; exit 1; }

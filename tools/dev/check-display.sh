@@ -2,10 +2,10 @@
 # Check the screen on a phone running the RAM kernel (telnet shell).
 # Usage: check-display.sh bias|panel|touch|cycle|pattern
 set -uo pipefail
-cd "$(dirname "$0")/.."
-p() { tools/phone-sh.py "$1"; }
+cd "$(dirname "$0")/../.."
+p() { tools/dev/phone-sh.py "$1"; }
 die() { echo "FAIL: $*" >&2; exit 1; }
-p true >/dev/null 2>&1 || die "no shell on the phone: run tools/boot-linux.sh"
+p true >/dev/null 2>&1 || die "no shell on the phone: run tools/dev/boot-linux.sh"
 bl='/sys/class/backlight/*'
 
 # Reads only: the bias chip's two output voltages and its control register.

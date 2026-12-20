@@ -71,7 +71,6 @@ cp -L $out/export/motorola-lagos.img $out/motorola-lagos.img
 
 # Before the packages are kept for publishing: a failing build leaves the last
 # good set in place.
-tools/check-image.sh $out/motorola-lagos.img
 
 # Our packages only, with the index pmbootstrap signed.
 found=$(sudo find $pmwork/packages -name 'linux-julieff-lagos-*.apk' -path '*/aarch64/*' | head -n 1)

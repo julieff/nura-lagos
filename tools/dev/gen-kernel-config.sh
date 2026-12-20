@@ -2,7 +2,7 @@
 # Write the packaged kernel's config: mt6768_defconfig + lagos.config + pmos.config.
 # Usage: gen-kernel-config.sh <output file inside the repository>
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 tools/in-docker.sh bash -ec '
     export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     o=/src/work/build-config

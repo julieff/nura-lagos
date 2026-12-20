@@ -1,5 +1,5 @@
 # Kernel config: mt6768_defconfig + linux/lagos.config + linux/pmos.config,
-# written by tools/gen-kernel-config.sh.
+# written by tools/dev/gen-kernel-config.sh.
 # Source: tools/kernel-source.sh packs commit $_commit of $url,
 # and tools/nura-build.sh puts the tarball next to this file.
 maintainer="julieff <julieff@users.noreply.github.com>"

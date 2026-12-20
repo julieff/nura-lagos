@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pack initramfs/init and a static busybox into work/initramfs.cpio.gz.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 bb=work/busybox/usr/bin/busybox
 [ -f $bb ] || { echo "no $bb: run tools/fetch-sources.sh" >&2; exit 1; }
 root=work/initramfs

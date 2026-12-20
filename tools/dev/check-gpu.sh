@@ -5,15 +5,15 @@
 # Passes when Mesa renders on Panfrost and the screen runs at 59 to 61 Hz.
 # Usage: check-gpu.sh [frames]
 set -uo pipefail
-cd "$(dirname "$0")/.."
-p() { tools/phone-sh.py "$1"; }
+cd "$(dirname "$0")/../.."
+p() { tools/dev/phone-sh.py "$1"; }
 die() { echo "FAIL: $*" >&2; exit 1; }
 frames=${1:-600}
 apk=kmscube-0_git20220902-r1.apk
 url=https://dl-cdn.alpinelinux.org/alpine/edge/community/aarch64/$apk
 dir=work/kmscube
 
-p true >/dev/null 2>&1 || die "no shell on the phone: run tools/boot-linux.sh"
+p true >/dev/null 2>&1 || die "no shell on the phone: run tools/dev/boot-linux.sh"
 # This computer's USB network address changes from boot to boot.
 host=$(ip -4 -br addr | awk '{ for (i = 3; i <= NF; i++) if ($i ~ /^172\.16\.42\./ && $i !~ /^172\.16\.42\.1\//) { sub("/.*", "", $i); print $i; exit } }')
 [ -n "$host" ] || die "this computer has no address on the phone's USB network"
@@ -38,7 +38,7 @@ sleep 1
 p "wget -q -O /ro/tmp/kmscube http://$host:8642/kmscube && chmod +x /ro/tmp/kmscube" >/dev/null
 kill $srv; trap - EXIT
 
-out=$(timeout $((frames / 20 + 60)) tools/phone-sh.py "chroot /ro /tmp/kmscube -D /dev/dri/card1 -c $frames 2>&1")
+out=$(timeout $((frames / 20 + 60)) tools/dev/phone-sh.py "chroot /ro /tmp/kmscube -D /dev/dri/card1 -c $frames 2>&1")
 grep -q 'renderer: "Mali-G52.*(Panfrost)"' <<< "$out" || die "not rendering on Panfrost: $(grep -m1 renderer <<< "$out")"
 fps=$(grep -o '([0-9.]* fps)' <<< "$out" | tail -n 1 | tr -d '(a-z )')
 [ -n "$fps" ] || die "kmscube printed no frame rate: $(tail -n 3 <<< "$out")"

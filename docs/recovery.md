@@ -33,7 +33,7 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
 - Use `lamulg.bin` with a preloader present: it is rejected (status 7024).
 
 ## What is installed now
-`boot_b` holds our U-Boot (`tools/mkboot-uboot.sh`), so Android does not start. Three seconds after power-on it maps `userdata` and boots the Nura image in it. **Hold volume up** during those seconds for fastboot; with nothing bootable it ends up there by itself. In fastboot it shows text and waits over USB:
+`boot_b` holds our U-Boot (built as in the [README](../README.md)), so Android does not start. Three seconds after power-on it maps `userdata` and boots the Nura image in it. **Hold volume up** during those seconds for fastboot; with nothing bootable it ends up there by itself. In fastboot it shows text and waits over USB:
 
 - `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
 - `fastboot oem run:"reset"` restarts it.
@@ -46,13 +46,18 @@ To write `boot_b` without touching the phone, from U-Boot or Android:
     tools/flash-boot.sh work/uboot-boot.img   # install U-Boot
     tools/flash-boot.sh backup/boot_b.img     # back to Android
 
-Both directions were run on this phone: Android booted and matched the backup, then U-Boot passed `tools/check-uboot-live.sh`.
+Both directions were run on this phone: Android booted and matched the backup, then U-Boot came up in fastboot.
 
 ## Installing Nura
-    tools/nura-build.sh                                    # asks for sudo; work/nura/motorola-lagos.img
-    tools/flash-userdata.sh work/nura/motorola-lagos.img   # ERASES userdata
+    tools/nura-build.sh                                       # asks for sudo; work/nura/motorola-lagos.img
+    tools/dev/check-image.sh work/nura/motorola-lagos.img     # optional: will U-Boot boot it?
 
-`flash-userdata.sh` refuses an image that fails `tools/check-image.sh`. It restarts the phone itself from Android or U-Boot's fastboot; from a running Nura, restart it by hand (`ssh user@172.16.42.1`, then `sudo reboot`). After it boots, `tools/check-nura.sh` checks the system over USB.
+With the phone in U-Boot's fastboot (hold volume up at power-on):
+
+    fastboot flash userdata work/nura/motorola-lagos.img      # ERASES userdata
+    fastboot reboot
+
+After it boots, `tools/dev/check-nura.sh` checks the system over USB.
 
 The build must use a user interface (`UI=phosh`, the default, or `UI=console`): with `ui = none` the system runs OpenRC, nothing feeds the watchdog, and the phone resets every 3 minutes. If that happens, hold volume up at the next restart to stay in fastboot.
 
@@ -62,7 +67,7 @@ Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) *
 - Battery level, voltage, current and temperature: `/sys/class/power_supply/mt6358-battery/`. Positive current is charging.
 - The charger (SGM41512SD) is set to 4.40 V, 480 mA charge current and 500 mA input, all below stock's limits.
 - There is no charger-type detection, so a wall charger also gives 500 mA in and charges slowly. Idle on a computer's port the battery gains about 50 mA (measured at 89 %); a busy phone can drain while plugged in.
-- While Linux runs, charging stops outside 0 to 45 °C battery temperature, or when the temperature cannot be read, and while asleep. `tools/check-power.sh charger` checks this on the RAM kernel.
+- While Linux runs, charging stops outside 0 to 45 °C battery temperature, or when the temperature cannot be read, and while asleep.
 - **Do not leave it charging unattended.** The guard needs a running Linux. Powered off, in U-Boot or after a crash the charger keeps its last setting, and it is not proven that the chip's own temperature protection is connected to the battery.
 - Kernel packages before `7.4_rc7-r2` charge at about 130 mA while reporting 960 mA, with no temperature limit.
 - Not there yet: fast charging, Type-C/PD, OTG, suspend, shutdown on low battery.
@@ -71,10 +76,9 @@ Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) *
 ## Debugging a mainline kernel (nothing is written to the phone)
 With the phone in U-Boot's fastboot (hold volume up while U-Boot starts):
 
-    tools/build-kernel.sh && tools/mkboot-linux.sh   # work/linux-boot.img
-    tools/boot-linux.sh                              # run it from RAM
-    tools/check-linux.sh
-    tools/phone-sh.py "dmesg"                        # any command on the phone
+    tools/dev/build-kernel.sh && tools/dev/mkboot-linux.sh   # work/linux-boot.img
+    tools/dev/boot-linux.sh                              # run it from RAM
+    tools/dev/phone-sh.py "dmesg"                        # any command on the phone
 
 The current U-Boot boots Nura by itself after a restart. For many runs without touching buttons, install the U-Boot that stays in fastboot, and put the current one back afterwards. It is a local file, not in git:
 
@@ -83,16 +87,16 @@ The current U-Boot boots Nura by itself after a restart. For many runs without t
 
 The ways back to U-Boot, none needing a button:
 
-- `tools/phone-sh.py "reboot -f"` (8 s).
+- `tools/dev/phone-sh.py "reboot -f"` (8 s).
 - A panic, an oops, a locked CPU or a stuck task: the kernel panics and stops, and the watchdog resets it (43 s measured for a panic).
 - A kernel that hangs before `/init` runs: the watchdog resets it.
 - Do not add `panic=10` to the command line: that restart leaves no log in `expdb`.
 - A phone the computer never reaches: after 3 minutes `/init` stops feeding the watchdog. `boot-linux.sh` cancels this by creating `/tmp/stay`; do the same by hand in the phone's shell if you boot without the script.
-- `tools/phone-sh.py "killall -9 watchdog"` forces it (83 s). A plain `killall` switches the watchdog off instead.
+- `tools/dev/phone-sh.py "killall -9 watchdog"` forces it (83 s). A plain `killall` switches the watchdog off instead.
 
 The log of the last run is then in `expdb`:
 
-    tools/read-part.sh expdb work/expdb.img && tools/extract-pstore.py work/expdb.img
+    tools/dev/read-part.sh expdb work/expdb.img && tools/dev/extract-pstore.py work/expdb.img
 
 After a `reboot -f`, the next Linux boot also shows it in `/sys/fs/pstore/`.
 

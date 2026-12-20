@@ -4,10 +4,10 @@
 # the phone is not heated; emulation is switched off again at the end.
 # Usage: check-thermal.sh
 set -uo pipefail
-cd "$(dirname "$0")/.."
-p() { tools/phone-sh.py "$1"; }
+cd "$(dirname "$0")/../.."
+p() { tools/dev/phone-sh.py "$1"; }
 die() { p 'for z in /sys/class/thermal/thermal_zone*; do echo 0 > $z/emul_temp; done' >/dev/null 2>&1; echo "FAIL: $*" >&2; exit 1; }
-p true >/dev/null 2>&1 || die "no shell on the phone: run tools/boot-linux.sh"
+p true >/dev/null 2>&1 || die "no shell on the phone: run tools/dev/boot-linux.sh"
 
 # CPU speed: both clusters scale, to the speed bin's top.
 v=$(p 'for c in 0 6; do P=/sys/devices/system/cpu/cpufreq/policy$c; echo "$(cat $P/scaling_driver) $(cat $P/scaling_governor) $(cat $P/cpuinfo_min_freq) $(cat $P/cpuinfo_max_freq)"; done' | tr '\n' ' ')

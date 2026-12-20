@@ -3,7 +3,7 @@
 # Someone must be logged in to Phosh: only the seat's user may open the motor.
 # The motor buzzes for one second.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 p() {
     ssh -i work/ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=8 \
         -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
@@ -26,7 +26,7 @@ p "udevadm info /dev/input/$ev" | grep -q 'FEEDBACKD_TYPE=vibra' || die "feedbac
 
 # Busybox test -w reads only the mode bits; the seat user's access is an ACL.
 p "python3 -c 'import os, sys; sys.exit(not os.access(\"/dev/input/$ev\", os.W_OK))'" || die "cannot open /dev/input/$ev: log in to Phosh first"
-p 'cat > /tmp/rumble.py' < tools/rumble.py
+p 'cat > /tmp/rumble.py' < tools/dev/rumble.py
 reg='for r in /sys/class/regulator/*; do [ "$(cat $r/name)" = vibr ] && cat $r/state; done'
 states=$(p "python3 /tmp/rumble.py /dev/input/$ev 1000 & sleep 0.5; $reg; wait; $reg" | tr '\n' ' ')
 [ "$states" = "enabled disabled " ] || die "vibr regulator during/after the buzz: $states"

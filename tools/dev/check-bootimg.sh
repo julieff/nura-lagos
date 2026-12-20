@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert that work/uboot-boot.img is a header-v4 image holding the checked U-Boot.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 img=work/uboot-boot.img; bin=work/build-lagos/u-boot.bin
 [ -f $img ] || { echo "no image $img" >&2; exit 1; }
 [ "$(stat -c %s $img)" -le $((64 * 1024 * 1024)) ] || { echo "FAIL: larger than boot_b" >&2; exit 1; }

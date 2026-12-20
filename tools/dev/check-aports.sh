@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assert that our packages are consistent and safe to publish. Needs no root.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
 k=aports/linux-julieff-lagos
@@ -32,11 +32,11 @@ pin=$(grep -oE '^fetch linux \S+ [0-9a-f]{40}' tools/fetch-sources.sh | awk '{pr
 [ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$pin" ] || bad "kernel aport is not at the pinned commit"
 
 cfg=$k/config-julieff-lagos.aarch64
-tools/gen-kernel-config.sh work/gen-config >/dev/null || bad "cannot generate the kernel config"
+tools/dev/gen-kernel-config.sh work/gen-config >/dev/null || bad "cannot generate the kernel config"
 cmp -s work/gen-config $cfg || bad "$cfg differs from what gen-kernel-config.sh produces"
-. tools/kernel-config-checks.sh
+. tools/dev/kernel-config-checks.sh
 check_config $cfg
-tools/check-kconfig.py work/pmaports/kconfigcheck.toml $cfg 7.4.0 default nftables || fail=1
+tools/dev/check-kconfig.py work/pmaports/kconfigcheck.toml $cfg 7.4.0 default nftables || fail=1
 
 for kv in 'arch="aarch64"' 'dtb="mediatek/mt6768-motorola-lagos"' 'generate_extlinux_config="true"' 'flash_method="none"'; do
     grep -qx "deviceinfo_$kv" $d/deviceinfo || bad "deviceinfo lacks deviceinfo_$kv"
