@@ -15,8 +15,9 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Boot from internal storage | Wi-Fi, Bluetooth, mobile network |
 | Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera, audio |
 | Screen at 60 Hz, brightness, screen off and on | Suspend |
-| Touch | Vibration |
-| Charging (within 0 to 45 C) and battery status | Boot splash (Plymouth is switched off) |
+| Touch | Boot splash (Plymouth is switched off) |
+| Vibration | |
+| Charging (within 0 to 45 C) and battery status | |
 | CPU speed scaling and temperature limits | |
 | SSH over USB, systemd, hardware watchdog | |
 

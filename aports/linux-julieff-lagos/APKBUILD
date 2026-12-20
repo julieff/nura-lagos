@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=4
+pkgrel=5
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -53,6 +53,7 @@ source="
 	0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
 	0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
 	0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
+	0016-arm64-dts-mediatek-lagos-add-the-vibration-motor.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -103,5 +104,6 @@ d012de92a6e63cabb6d8f7f8a876adb7410f01fb48634d8164571ca533e8b4069b82d156206dc2e9
 5aa8b42f891d311805b0686e01737d7d12a6da70ab439b7f7c1e17695b741b626090530ae35d8ef8fc2f7cb1813682add34af0379a2be81480248a2edda7c144  0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
 a8baea622a05078387040794c49eb637f328697cf57dd1f777f653cfcfdde17bd537e6b91fcd824539be34553f6d3b998edf1b44f1195840b257a000fd0fcc2f  0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
 54a32505f69c0e21e41417ecff2991c7c83ae52ba64fb7942a6478da63911635d2114386a37f0f130ce488becc5ba909319a782035de7b6892ae8efef9a01107  0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
+ac8d243c93e3f19e8100fe5267124ec5d834590aeb151f686ed26eb9b5ec28cba698625feb0310da5c067bf4e3ee2e9680bca211aee4e9f00f5414f93c12b737  0016-arm64-dts-mediatek-lagos-add-the-vibration-motor.patch
 f7cfae72c2ab5819f47420fa0fba0f49e8e1b79e9dcef0850294b7c3fd6ed69a0a381b1e529a815396d7a6e40524038cae186293361f9895bb0a8195617afb65  config-julieff-lagos.aarch64
 "
