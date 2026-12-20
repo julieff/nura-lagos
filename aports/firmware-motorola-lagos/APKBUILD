@@ -1,27 +1,31 @@
 # Motorola's firmware, copied from the phone's vendor partition
-# (vendor/firmware/csot_novatek_ts_fw.bin).
+# (vendor/firmware/csot_novatek_ts_fw.bin and spk-fs1800.bin).
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=firmware-motorola-lagos
 pkgver=1
-pkgrel=0
-pkgdesc="Touchscreen firmware for the Motorola Moto G06"
+pkgrel=1
+pkgdesc="Touchscreen and speaker amplifier firmware for the Motorola Moto G06"
 url="https://github.com/julieff/nura-lagos"
 arch="aarch64"
 license="proprietary"
 options="!strip !check !archcheck !spdx !tracedeps pmb:cross-native"
 source="
 	csot_novatek_ts_fw.bin
+	spk-fs1800.bin
 	10-touch-firmware.files
 "
 
 package() {
-	install -Dm644 "$srcdir"/csot_novatek_ts_fw.bin -t "$pkgdir"/usr/lib/firmware
-	# The touch driver is built in and loads it before the root is mounted.
+	install -Dm644 "$srcdir"/csot_novatek_ts_fw.bin "$srcdir"/spk-fs1800.bin \
+		-t "$pkgdir"/usr/lib/firmware
+	# The touch driver is built in and loads its file before the root is
+	# mounted. The amplifier driver loads its file on first use.
 	install -Dm644 "$srcdir"/10-touch-firmware.files -t \
 		"$pkgdir"/usr/share/mkinitfs/files
 }
 
 sha512sums="
 b86d97a90ff2a4465c88f3e7a079e1b1351114d891279bbf69e8a0ffc743c89fe71d22d82d301cbddcb8b0dc474492d3efcfb9b0ab5a9b7bfb5b9192b181edaa  csot_novatek_ts_fw.bin
+47bb49c2fc3d1fb513dd6f9385ebdd31e3fb17e848350f8d5532f1b9a34204de2c37ecbef3c8cee492caaf819327f446e0239cff68c86c8d5db3767b99252203  spk-fs1800.bin
 752b0dc3d10635973e4b6cbcafc12c6964f3f82e3ab95f49c8da792adcd61ce07e680823540ecaa2e6f390dcda1146ad2e97f505a476eb67cfe88c1119f1b2aa  10-touch-firmware.files
 "
