@@ -1,0 +1,83 @@
+From 0dc8c5ea634a61af60ec96982383bc5ee3842212 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 20:14:58 +0100
+Subject: [PATCH] arm64: dts: mediatek: lagos: add the microSD slot
+
+As on merlin: MSDC1 with the vmch and vmc regulators, card detect on GPIO18.
+Tested with a 32 GB card: it runs in SDR104 and reads steadily.
+---
+ .../dts/mediatek/mt6768-motorola-lagos.dts    | 51 +++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+index c1755a53c..c804e16cb 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+@@ -290,6 +290,32 @@ &mmc0 {
+ 	status = "okay";
+ };
+ 
++/* The microSD slot. */
++&mmc1 {
++	assigned-clocks = <&apmixedsys CLK_APMIXED_MSDCPLL>,
++			  <&topckgen CLK_TOP_MSDC30_1_SEL>;
++	assigned-clock-rates = <400000000>;
++	assigned-clock-parents = <0>, <&topckgen CLK_TOP_MSDCPLL_D2>;
++
++	bus-width = <4>;
++	max-frequency = <200000000>;
++	cap-sd-highspeed;
++	sd-uhs-sdr12;
++	sd-uhs-sdr25;
++	sd-uhs-sdr50;
++	sd-uhs-sdr104;
++	sd-uhs-ddr50;
++	no-mmc;
++	no-sdio;
++	cd-gpios = <&pio 18 GPIO_ACTIVE_HIGH>;
++	vmmc-supply = <&mt6358_vmch_reg>;
++	vqmmc-supply = <&mt6358_vmc_reg>;
++	pinctrl-0 = <&mmc1_pins>;
++	pinctrl-1 = <&mmc1_pins>;
++	pinctrl-names = "default", "state_uhs";
++	status = "okay";
++};
++
+ &mt6358gauge {
+ 	io-channels = <&pmic_adc MT6358_AUXADC_BATADC>, <&battery_thermistor>;
+ 	io-channel-names = "voltage", "temp";
+@@ -564,6 +590,31 @@ charger-crit {
+ };
+ 
+ &pio {
++	mmc1_pins: mmc1-pins {
++		pins-cd {
++			pinmux = <PINMUX_GPIO18__FUNC_GPIO18>;
++			bias-pull-up;
++			input-enable;
++		};
++
++		pins-clk {
++			pinmux = <PINMUX_GPIO171__FUNC_MSDC1_CLK>;
++			drive-strength = <4>;
++			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
++		};
++
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO164__FUNC_MSDC1_DAT0>,
++				 <PINMUX_GPIO163__FUNC_MSDC1_DAT1>,
++				 <PINMUX_GPIO162__FUNC_MSDC1_DAT2>,
++				 <PINMUX_GPIO161__FUNC_MSDC1_DAT3>,
++				 <PINMUX_GPIO170__FUNC_MSDC1_CMD>;
++			input-enable;
++			drive-strength = <4>;
++			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
++		};
++	};
++
+ 	i2c0_pins: i2c0-pins {
+ 		pins-bus {
+ 			pinmux = <PINMUX_GPIO82__FUNC_SDA0>,
+-- 
+2.55.0
+

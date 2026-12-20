@@ -17,6 +17,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
 | Touch | Boot splash (Plymouth is switched off) |
 | Vibration, suspend to idle (wakes by power key or alarm) | |
+| microSD card (up to UHS SDR104; FAT and exFAT) | |
 | Charging (within 0 to 45 C) and battery status | |
 | CPU speed scaling, idle states and temperature limits | |
 | SSH over USB, systemd, hardware watchdog | |
