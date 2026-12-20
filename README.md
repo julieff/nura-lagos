@@ -18,7 +18,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Touch | Boot splash (Plymouth is switched off) |
 | Vibration, suspend to idle (wakes by power key or alarm) | |
 | Charging (within 0 to 45 C) and battery status | |
-| CPU speed scaling and temperature limits | |
+| CPU speed scaling, idle states and temperature limits | |
 | SSH over USB, systemd, hardware watchdog | |
 
 Updating an installed phone with `apk` is set up but **not tested yet**: the package repository has not been published.

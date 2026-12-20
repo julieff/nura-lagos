@@ -12,4 +12,6 @@ legacy=$(grep -E '^CONFIG_USB_(ETH|G_NCM|G_SERIAL|G_MULTI|G_ACM_MS|G_HID|G_PRINT
 [ -z "$legacy" ] || bad "built-in gadget driver: $legacy"
 ! grep -qx 'CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y' "$c" || bad "the kernel would keep a hung boot alive"
 grep -qx 'CONFIG_CMDLINE=""' "$c" || bad "the kernel has a built-in command line"
+# Idle CPUs power down through PSCI; s2idle saves power only through these.
+grep -qx 'CONFIG_ARM_PSCI_CPUIDLE=y' "$c" || bad "CPU idle states are off"
 }
