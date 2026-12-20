@@ -68,5 +68,11 @@ debugfs -R "cat /etc/apk/repositories.d/motorola-lagos.list" "$t/p2" 2>/dev/null
 # every 3 minutes.
 debugfs -R "stat /usr/bin/init" "$t/p2" 2>/dev/null | grep -q 'Fast link dest: ".*systemd/systemd"' ||
     bad "init is not systemd"
+# The speaker amplifier loads its file on first use, and PipeWire finds the
+# audio routing by the card's driver name.
+for f in /usr/lib/firmware/spk-fs1800.bin /usr/share/alsa/ucm2/Motorola/lagos/HiFi.conf \
+         /usr/share/alsa/ucm2/conf.d/mt6768-sound/mt6768-sound.conf; do
+    debugfs -R "stat $f" "$t/p2" 2>/dev/null | grep -q 'Inode:' || bad "the image has no $f"
+done
 [ $fail = 0 ] && echo "PASS: image boots with: $append"
 exit $fail
