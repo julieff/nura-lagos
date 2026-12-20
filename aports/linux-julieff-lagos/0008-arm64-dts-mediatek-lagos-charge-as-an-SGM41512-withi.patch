@@ -1,0 +1,46 @@
+From 44b1314600059037cc6fd1d701d794cc9171efe9 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 01:20:27 +0100
+Subject: [PATCH] arm64: dts: mediatek: lagos: charge as an SGM41512,
+ within 0 to 45 C
+
+480 mA is what the vendor kernel uses on a computer's USB port.
+---
+ arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+index 382f0532e..4e401e053 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+@@ -28,9 +28,10 @@ battery: battery {
+ 		voltage-min-design-microvolt = <3400000>;
+ 		voltage-max-design-microvolt = <4500000>;
+ 		constant-charge-voltage-max-microvolt = <4400000>;
+-		constant-charge-current-max-microamp = <1000000>;
++		constant-charge-current-max-microamp = <480000>;
+ 		precharge-current-microamp = <180000>;
+ 		charge-term-current-microamp = <180000>;
++		operating-range-celsius = <0 45>;
+ 		ocv-capacity-celsius = <25>;
+ 		ocv-capacity-table-0 =
+ 			<4454000 100>, <4428763 99>, <4411556 98>, <4396470 97>, <4384185 96>,
+@@ -102,12 +103,13 @@ i2c-charger {
+ 		#address-cells = <1>;
+ 		#size-cells = <0>;
+ 
+-		/* An SGM41512SD, which the SGM41542 driver handles. */
++		/* An SGM41512SD. */
+ 		charger: charger@1a {
+-			compatible = "sgmicro,sgm41542";
++			compatible = "sgmicro,sgm41512";
+ 			reg = <0x1a>;
+ 			interrupts-extended = <&pio 20 IRQ_TYPE_EDGE_FALLING>;
+ 			monitored-battery = <&battery>;
++			sgmicro,gauge = <&mt6358gauge>;
+ 			/* A computer's USB port: stock draws no more. */
+ 			input-current-limit-microamp = <500000>;
+ 			pinctrl-0 = <&charger_pins>;
+-- 
+2.55.0
+

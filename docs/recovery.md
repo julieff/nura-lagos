@@ -59,9 +59,11 @@ Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) *
 
 ## Battery and charging
 - Battery level, voltage, current and temperature: `/sys/class/power_supply/mt6358-battery/`. Positive current is charging.
-- The charger (SGM41512SD) is set to 4.40 V, 0.96 A charge current and 500 mA input, all below stock's limits.
-- There is no charger-type detection, so a wall charger also gives 500 mA and charges slowly. Idle on a computer's port the battery gained about 50 mA (measured once, at 89 %); a busy phone can drain while plugged in.
-- **Do not leave it charging unattended.** The charger's own temperature protection (JEITA) is switched on, but it is not proven that a battery thermistor is wired to its sensor pin, and no software limits charging by temperature.
+- The charger (SGM41512SD) is set to 4.40 V, 480 mA charge current and 500 mA input, all below stock's limits.
+- There is no charger-type detection, so a wall charger also gives 500 mA in and charges slowly. Idle on a computer's port the battery gains about 50 mA (measured at 89 %); a busy phone can drain while plugged in.
+- While Linux runs, charging stops outside 0 to 45 °C battery temperature, or when the temperature cannot be read, and while asleep. `tools/check-power.sh charger` checks this on the RAM kernel.
+- **Do not leave it charging unattended.** The guard needs a running Linux. Powered off, in U-Boot or after a crash the charger keeps its last setting, and it is not proven that the chip's own temperature protection is connected to the battery.
+- Kernel packages before `7.4_rc7-r2` charge at about 130 mA while reporting 960 mA, with no temperature limit.
 - Not there yet: fast charging, Type-C/PD, OTG, suspend, shutdown on low battery.
 - The SoC's i2c controller driver (`i2c-mt65xx`) does not work here: transfers report success and read zeros. The charger is on a bit-banged bus (`i2c-gpio`) instead.
 
