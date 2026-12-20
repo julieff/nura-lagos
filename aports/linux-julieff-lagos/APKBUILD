@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=9
+pkgrel=10
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -59,6 +59,10 @@ source="
 	0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
 	0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
 	0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
+	0022-ASoC-mt6358-start-outputs-at-10-dB.patch
+	0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
+	0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
+	0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -115,5 +119,9 @@ b2008b0a9a2f5891b9be29959508cc690ca57d2b0592c3ef7212a510c5a92ba8e6becd1f3678464a
 01394ee53224295e8ee20eb460c60a0637146dac7dd395f01f79d9ad69ac141aedfc6a8469e80a026dc90c364c6b6cab7f4b44c77d1dbfe8e2eb5fc1b8055917  0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
 ac63c78e468816da1433c76e947fc3da1c39d8ed9b50db255e310242abb6c6dc7254fd347df45951180153b9801c26402883b3ebf6f5533c54d5dde0a1376fb5  0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
 607ed45ee55081469a9118d8613ac884729aad1e608a277036cd73bd9949deecb627cab2a3b5974bd3348b0798b2f0e91a1e313a450a43c73bead6d2bdeb88ff  0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
-643763c5f5f54a33b3026a6c343659cb640e49cc09239c866f7a08116c6bd6c1695d27c4519253557bb9c590d31a4ef61c50e511ecca84dca176dc03509a6d01  config-julieff-lagos.aarch64
+94b1cc9355c9e02c30087a1588258ae430e3175103575d7fe2652908044e7f3738a31ee1cb302208b44d37710ed874124729ff5988b152b236aa52c60e28545c  0022-ASoC-mt6358-start-outputs-at-10-dB.patch
+bb548e7cd739a4964a05b683eb89a613a54e07a5e4ca76147efd914d9d65f7a5e6c8aa99501833e7e10511a8cfe78813a3d5d577a9f41bb0c4997d8b9e4cb194  0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
+878abb9cf04135d3c5525ef7f5858d1dee0fe208c78d7f162bde6b1c4787123b7b6e8b37b2bb9de6c067634c49c2f79e057c9961196be389ae002cf83f71014c  0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
+85aeb54b845f3fae8b95165d9f4de46cbed5ef18ba008e1a6e24e450e0feba9db7945027967722863169fbd0684be651d0f6bc6dc4a77d1490d6ae0691d9112f  0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
+b3eef3b09ecdba61d8ffc14cb9172b92a66fec0782f086908bc27c6ba9f566ce8fea4d9a30d0a413a65b3bfc357325892d1e84be725f85dbb50c6340f2543192  config-julieff-lagos.aarch64
 "

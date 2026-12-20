@@ -1,0 +1,37 @@
+From d1f8a46d29a00e2367b7cfd0c1dc51ab33fbdd31 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 21:25:35 +0100
+Subject: [PATCH 24/25] ASoC: mediatek: mt6768-mt6358: take auxiliary devices
+ and routes from DT
+
+Boards with an analog amplifier behind the codec's outputs list it in
+"aux-devs" and connect it with "audio-routing".
+---
+ sound/soc/mediatek/mt6768/mt6768-mt6358.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/sound/soc/mediatek/mt6768/mt6768-mt6358.c b/sound/soc/mediatek/mt6768/mt6768-mt6358.c
+index b57cbe98b..4a15b71b5 100644
+--- a/sound/soc/mediatek/mt6768/mt6768-mt6358.c
++++ b/sound/soc/mediatek/mt6768/mt6768-mt6358.c
+@@ -400,6 +400,17 @@ static int mt6768_mt6358_dev_probe(struct platform_device *pdev)
+ 
+ 	snd_soc_card_set_drvdata(card, priv);
+ 
++	/* Analog amplifiers behind the codec's outputs, if the board has any. */
++	ret = snd_soc_of_parse_aux_devs(card, "aux-devs");
++	if (ret)
++		goto out_codec;
++
++	if (of_property_present(pdev->dev.of_node, "audio-routing")) {
++		ret = snd_soc_of_parse_audio_routing(card, "audio-routing");
++		if (ret)
++			goto out_codec;
++	}
++
+ 	ret = devm_snd_soc_register_card(&pdev->dev, card);
+ 
+ out_codec:
+-- 
+2.55.0
+

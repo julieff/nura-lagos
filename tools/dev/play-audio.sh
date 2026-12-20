@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Play through the earpiece or headphones of a phone running the RAM kernel (telnet shell),
+# Play through the earpiece, headphones or loudspeaker of a phone running the RAM kernel (telnet shell),
 # with ALSA tools from the installed Nura, mounted read-only.
-# Usage: play-audio.sh [seconds] [silence|tone] [earpiece|headphones]
+# Usage: play-audio.sh [seconds] [silence|tone] [earpiece|headphones|speaker]
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 p() { tools/dev/phone-sh.py "$1"; }
@@ -18,8 +18,9 @@ p 'test -x /ro/usr/bin/aplay' || die "no aplay in the Nura root"
 
 # DL1 -> ADDA downlink -> DAC -> receiver or headphone amplifier.
 case $out_to in
-    earpiece) mux='"RCV Mux:Voice Playback" "HPL Mux:Open" "HPR Mux:Open"' ;;
-    headphones) mux='"RCV Mux:Open" "HPL Mux:Audio Playback" "HPR Mux:Audio Playback"' ;;
+    earpiece) mux='"RCV Mux:Voice Playback" "LOL Mux:Open" "HPL Mux:Open" "HPR Mux:Open" "Amp Scene:RCV_CH1"' ;;
+    speaker) mux='"RCV Mux:Open" "LOL Mux:Open" "HPL Mux:LoudSPK Playback" "HPR Mux:Open" "Amp Scene:BOT_RIGHT_CH2"' ;;
+    headphones) mux='"RCV Mux:Open" "LOL Mux:Open" "HPL Mux:Audio Playback" "HPR Mux:Audio Playback"' ;;
     *) die "unknown output: $out_to" ;;
 esac
 p "for c in 'ADDA_DL_CH1 DL1_CH1 Switch:on' 'ADDA_DL_CH2 DL1_CH2 Switch:on' $mux; do
@@ -27,7 +28,7 @@ p "for c in 'ADDA_DL_CH1 DL1_CH1 Switch:on' 'ADDA_DL_CH2 DL1_CH2 Switch:on' $mux
 
 pcm=plughw:mt6768sound,0
 if [ "$what" = tone ]; then
-    cmd="timeout $secs speaker-test -D $pcm -c 2 -r 48000 -t sine -f 600"
+    cmd="timeout $secs speaker-test -D $pcm -c 2 -r 48000 -t sine -f 600 -S 10"
 else
     cmd="aplay -q -D $pcm -f S16_LE -c 2 -r 48000 -d $secs /dev/zero"
 fi
