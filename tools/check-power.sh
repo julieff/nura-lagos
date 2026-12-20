@@ -9,7 +9,7 @@ p true >/dev/null 2>&1 || die "no shell on the phone: run tools/boot-linux.sh"
 
 # The charger's bus, found by its device tree node, not its number.
 bus() {
-    p 'for d in /sys/bus/i2c/devices/i2c-*; do [ -d $d/of_node ] && grep -qs i2c-gpio $d/of_node/compatible && echo ${d##*-}; done' | head -n 1
+    p 'for d in /sys/bus/i2c/devices/i2c-*; do [ -d $d/of_node ] && grep -qs i2c-charger $d/of_node/name && echo ${d##*-}; done' | head -n 1
 }
 
 case ${1:-} in
