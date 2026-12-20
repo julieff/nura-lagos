@@ -1,0 +1,94 @@
+From 4dd6066353070c50296195d84b3841cd4e8c6b5f Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 22:42:46 +0100
+Subject: [PATCH] Port to the current kernel: remove callback, DMA alloc, cache
+ clean, string copies
+
+---
+ Makefile       |  1 +
+ mtk_btif.c     | 11 +++++------
+ mtk_btif_exp.c |  4 ++--
+ 3 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index 5422176..e86103b 100644
+--- a/Makefile
++++ b/Makefile
+@@ -17,6 +17,7 @@
+ ifneq ($(KERNELRELEASE),)
+ 	ccflags-y += -I$(src)/inc
+ 	ccflags-y += -I$(src)/plat_inc
++	ccflags-y += -DBTIF_DBG_SUPPORT=0
+ 
+ 	obj-$(CONFIG_MTK_BTIF) += btif_drv.o
+ 	btif_drv-objs := mtk_btif.o mtk_btif_exp.o btif_dma_plat.o btif_plat.o
+diff --git a/mtk_btif.c b/mtk_btif.c
+index b9941f6..447edd9 100644
+--- a/mtk_btif.c
++++ b/mtk_btif.c
+@@ -38,7 +38,7 @@
+ 
+ /*-----------static function declearation----------------*/
+ static int mtk_btif_probe(struct platform_device *pdev);
+-static int mtk_btif_remove(struct platform_device *pdev);
++static void mtk_btif_remove(struct platform_device *pdev);
+ static int mtk_btif_suspend(struct platform_device *pdev, pm_message_t state);
+ static int mtk_btif_resume(struct platform_device *pdev);
+ static int mtk_btif_drv_resume(struct device *dev);
+@@ -269,13 +269,12 @@ static int mtk_btif_probe(struct platform_device *pdev)
+ 	return 0;
+ }
+ 
+-static int mtk_btif_remove(struct platform_device *pdev)
++static void mtk_btif_remove(struct platform_device *pdev)
+ {
+ /*Chaozhong: ToDo: to be implement*/
+ 	BTIF_INFO_FUNC("DO BTIF REMOVE\n");
+ 	platform_set_drvdata(pdev, NULL);
+ 	g_btif[0].private_data = NULL;
+-	return 0;
+ }
+ 
+ int _btif_suspend(struct _mtk_btif_ *p_btif)
+@@ -768,7 +767,7 @@ static ssize_t driver_flag_set(struct device_driver *drv,
+ 		return -1;
+ 	}
+ 
+-	strncpy(buf, buffer, len);
++	memcpy(buf, buffer, len);
+ 	buf[len] = '\0';
+ 	p_buf = buf;
+ 
+@@ -1100,7 +1099,7 @@ unsigned int btif_dma_rx_data_receiver(struct _MTK_DMA_INFO_STR_ *p_dma_info,
+ 
+ 	/* Although we use coherent DMA, we still need to flush cache. */
+ 	/* Or some data might be inconsistent. */
+-	__flush_dcache_area(p_buf, buf_len);
++	dcache_clean_poc((unsigned long)p_buf, (unsigned long)p_buf + buf_len);
+ 
+ 	btif_bbs_write(&(p_btif->btif_buf), p_buf, buf_len);
+ /*save DMA Rx packet here*/
+@@ -1897,7 +1896,7 @@ static int _btif_vfifo_init(struct _mtk_btif_dma_ *p_dma)
+ 	}
+ 
+ /*vFIFO memory allocation*/
+-	p_vfifo->p_vir_addr = dma_zalloc_coherent(dev, p_vfifo->vfifo_size,
++	p_vfifo->p_vir_addr = dma_alloc_coherent(dev, p_vfifo->vfifo_size,
+ 			&p_vfifo->phy_addr, GFP_DMA | GFP_DMA32);
+ 	if (p_vfifo->p_vir_addr == NULL) {
+ 		BTIF_ERR_FUNC("alloc vFIFO memory for BTIF failed\n");
+diff --git a/mtk_btif_exp.c b/mtk_btif_exp.c
+index 3f05163..2d50fc7 100644
+--- a/mtk_btif_exp.c
++++ b/mtk_btif_exp.c
+@@ -115,8 +115,8 @@ int mtk_wcn_btif_open(char *p_owner, unsigned long *p_id)
+ 		p_new_user->enable = false;
+ 		p_new_user->p_btif = p_btif;
+ 		p_new_user->u_id = (unsigned long)p_new_user;
+-		strncpy(p_new_user->u_name, p_owner,
+-				sizeof(p_new_user->u_name) - 1);
++		strscpy(p_new_user->u_name, p_owner,
++			sizeof(p_new_user->u_name));
+ 		p_new_user->u_name[sizeof(p_new_user->u_name) - 1] = '\0';
+ 		BTIF_DBG_FUNC("owner name:%s, recorded name:%s\n",
+ 			       p_owner, p_new_user->u_name);

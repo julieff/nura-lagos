@@ -1,0 +1,26 @@
+From 298e866e48b54414a72d7086822d7773fd02256d Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 22:43:08 +0100
+Subject: [PATCH] Fix the RT priority block
+
+---
+ mtk_btif.c | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/mtk_btif.c b/mtk_btif.c
+index 43e237f..18a199f 100644
+--- a/mtk_btif.c
++++ b/mtk_btif.c
+@@ -2510,11 +2510,8 @@ static int _btif_rx_btm_init(struct _mtk_btif_ *p_btif)
+ 
+ #if ENABLE_BTIF_RX_THREAD_RT_SCHED
+ 		{
+-			int i_ret = -1;
+ 			sched_set_fifo(p_btif->p_task);
+-			i_ret = 0;
+-			else
+-				BTIF_INFO_FUNC("set RT to workqueue succeed\n");
++			BTIF_INFO_FUNC("set RT to workqueue succeed\n");
+ 		}
+ #endif
+ 

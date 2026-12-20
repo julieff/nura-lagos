@@ -11,4 +11,6 @@ install -m 755 $bb $root/bin/busybox
 install -m 755 initramfs/init $root/init
 # Firmware pulled from this phone (work/firmware, never committed).
 if [ -d work/firmware ]; then mkdir -p $root/lib/firmware; cp work/firmware/* $root/lib/firmware/; fi
+# Out-of-tree modules built for this kernel (work/connsys/modules, never committed).
+if [ -d work/connsys/modules ]; then mkdir -p $root/lib/modules; cp work/connsys/modules/*.ko $root/lib/modules/; fi
 (cd $root && find . | LC_ALL=C sort | busybox cpio -o -H newc -R 0:0 2>/dev/null) | gzip -9n > work/initramfs.cpio.gz
