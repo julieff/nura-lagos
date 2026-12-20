@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=10
+pkgrel=11
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -63,6 +63,10 @@ source="
 	0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
 	0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
 	0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
+	0026-ASoC-codecs-add-the-MT6358-headset-plug-detection.patch
+	0027-mfd-mt6397-add-the-MT6358-accdet-cell.patch
+	0028-ASoC-mediatek-mt6768-mt6358-add-the-headset-jack.patch
+	0029-arm64-dts-mediatek-lagos-add-the-headset-plug-detect.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -123,5 +127,9 @@ ac63c78e468816da1433c76e947fc3da1c39d8ed9b50db255e310242abb6c6dc7254fd347df45951
 bb548e7cd739a4964a05b683eb89a613a54e07a5e4ca76147efd914d9d65f7a5e6c8aa99501833e7e10511a8cfe78813a3d5d577a9f41bb0c4997d8b9e4cb194  0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
 878abb9cf04135d3c5525ef7f5858d1dee0fe208c78d7f162bde6b1c4787123b7b6e8b37b2bb9de6c067634c49c2f79e057c9961196be389ae002cf83f71014c  0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
 85aeb54b845f3fae8b95165d9f4de46cbed5ef18ba008e1a6e24e450e0feba9db7945027967722863169fbd0684be651d0f6bc6dc4a77d1490d6ae0691d9112f  0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
-b3eef3b09ecdba61d8ffc14cb9172b92a66fec0782f086908bc27c6ba9f566ce8fea4d9a30d0a413a65b3bfc357325892d1e84be725f85dbb50c6340f2543192  config-julieff-lagos.aarch64
+c1cb179192d51ec5d63ac53e6a881dfd7c5eb3b0dd420a1a34ed371513e4e361587c4fb631e58fff159395253d8a34c670a86e316c9cc2493eccbd10ee13e8b0  0026-ASoC-codecs-add-the-MT6358-headset-plug-detection.patch
+b0390b73441b3436d48508c30771c34266111ca4f3f7e128e47be670f09fbbcf2a187e158d6f5b12b57f51dd5a518e4520fa83e720d742f72f02fdec4d03fffe  0027-mfd-mt6397-add-the-MT6358-accdet-cell.patch
+d2d958d4d1b36a8bfc6a8e8fd18f36c8a10ed18deadc102a8698476ba0296b77e2204f4ba2004d543e5b16281d303d690779f895c23d48d4ee856b60eedeafa7  0028-ASoC-mediatek-mt6768-mt6358-add-the-headset-jack.patch
+f48b0522505a32a293fe2a3539b03bad4c5777db77ed34b21cbdca6a8fcb94ad0c966d59ff4c92f650870e2b2eee5702c448a9c177ca46f76962197c0950dd03  0029-arm64-dts-mediatek-lagos-add-the-headset-plug-detect.patch
+24034307cba4775eb35d9cfbf93acfadcb405f1df07960ca0b3b0a78828dea61ce68851c926d2c6c138160074f5a78401f73cbc580362b5d2b6b48af2e453225  config-julieff-lagos.aarch64
 "
