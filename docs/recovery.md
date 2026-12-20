@@ -57,13 +57,26 @@ The build must use a user interface (`ui = console`): with `ui = none` the syste
 
 Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) **and then a factory reset**, because `userdata` no longer holds Android's data.
 
+## Battery and charging
+- Battery level, voltage, current and temperature: `/sys/class/power_supply/mt6358-battery/`. Positive current is charging.
+- The charger (SGM41512SD) is set to 4.40 V, 0.96 A charge current and 500 mA input, all below stock's limits.
+- There is no charger-type detection, so a wall charger also gives 500 mA and charges slowly. Idle on a computer's port the battery gained about 50 mA (measured once, at 89 %); a busy phone can drain while plugged in.
+- **Do not leave it charging unattended.** The charger's own temperature protection (JEITA) is switched on, but it is not proven that a battery thermistor is wired to its sensor pin, and no software limits charging by temperature.
+- Not there yet: fast charging, Type-C/PD, OTG, suspend, shutdown on low battery.
+- The SoC's i2c controller driver (`i2c-mt65xx`) does not work here: transfers report success and read zeros. The charger is on a bit-banged bus (`i2c-gpio`) instead.
+
 ## Debugging a mainline kernel (nothing is written to the phone)
-With the phone in U-Boot's fastboot:
+With the phone in U-Boot's fastboot (hold volume up while U-Boot starts):
 
     tools/build-kernel.sh && tools/mkboot-linux.sh   # work/linux-boot.img
     tools/boot-linux.sh                              # run it from RAM
     tools/check-linux.sh
     tools/phone-sh.py "dmesg"                        # any command on the phone
+
+The current U-Boot boots Nura by itself after a restart. For many runs without touching buttons, install the U-Boot that stays in fastboot, and put the current one back afterwards. It is a local file, not in git:
+
+    tools/flash-boot.sh work/known-good/uboot-boot-phase2.img   # stays in fastboot
+    tools/flash-boot.sh work/uboot-boot.img                     # boots Nura again
 
 The ways back to U-Boot, none needing a button:
 
