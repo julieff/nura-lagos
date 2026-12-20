@@ -24,6 +24,9 @@ v=$(p "cat $b/voltage_now 2>/dev/null"); [ "${v:-0}" -ge 3000000 ] || bad "no ba
 v=$(p "cat $c/constant_charge_voltage 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 4400000 ] || bad "charge voltage is '${v:-no charger}'"
 v=$(p "cat $c/constant_charge_current 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 480000 ] || bad "charge current is '${v:-no charger}'"
 v=$(p "cat $c/input_current_limit 2>/dev/null"); [ "${v:-0}" -gt 0 ] && [ "$v" -le 500000 ] || bad "input limit is '${v:-no charger}'"
+# Our own panel driver drives the screen, not the firmware's framebuffer.
+v=$(p 'cat /sys/class/drm/card*-DSI-1/status 2>/dev/null'); [ "$v" = connected ] || bad "no DSI screen"
+v=$(p 'cat /sys/class/backlight/*/max_brightness 2>/dev/null'); [ "$v" = 1555 ] || bad "backlight maximum is '${v:-missing}'"
 # A watchdog nobody feeds would have reset the phone well before this.
 up=$(p 'cut -d. -f1 /proc/uptime')
 [ "${up:-0}" -ge 300 ] || { sleep $((300 - ${up:-0})); }

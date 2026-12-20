@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=2
+pkgrel=3
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -46,6 +46,7 @@ source="
 	0006-arm64-dts-mediatek-lagos-add-the-charger.patch
 	0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
 	0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
+	0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -89,5 +90,6 @@ f96a93817069e3921c369e1e6359452ce13a843bc9d692f9c2bfffd6d7db9b0bc3b19bc2fc953a68
 23f5123999146ae84febdf1cc04a1f58351d1f3e9afc793dec0d63791ea8693fb958a1872c062ddc0027205dcbcc92e48edabc191960fe110679e338a57c710b  0006-arm64-dts-mediatek-lagos-add-the-charger.patch
 51788cfaa9d590fd6f6eeb5cc33c318ecc908555787ead24f7a990f361d5b102546c007abbf2009364e833972caad0bda57af86d86dad49db6d2c873fd8dd610  0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
 c8f95bc91b5b5e788d77bf34ea42c9d51a5a42b23aa95f3fdd2358fe54097dcd08781e58a7bd49d590b78804281334c660c5cab3f44bd9bebc9cb01cea5d1c2e  0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
-810d5a2103a1ad6152638eb06a3b077c068e8fcebe64e400110c4acf832d85c7a1a7a9829241e783522b6236edb38ca334f9e2dcd63dceb958023d66cad0f1b1  config-julieff-lagos.aarch64
+d012de92a6e63cabb6d8f7f8a876adb7410f01fb48634d8164571ca533e8b4069b82d156206dc2e9931382bc2e2cda788602f46f03ec47ca7fc1d4db36213851  0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
+f8bd25a42fd4db90cb8c8cd7a5aeadac8207fbf2d32b651c78c3643f0ffd168e1faa86f69adcf2d5fa7b1c35d4218388ac13dfe77a233efd0ab6812aba857653  config-julieff-lagos.aarch64
 "
