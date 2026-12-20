@@ -34,6 +34,7 @@ done
 append=$(entry append)
 [[ " $append" != *" root="* && " $append" != *" panic="* ]] || bad "append sets root= or panic="
 [[ " $append " == *" plymouth.enable=0 "* ]] || bad "Plymouth is on: its crash on quit can keep the greeter away"
+[[ " $append " == *" mem_sleep_default=s2idle "* ]] || bad "suspend defaults to deep, which never wakes up"
 "$(dirname "$0")/check-kernel-size.sh" "$file_kernel" || fail=1
 # The touch driver is built in: its firmware must be in the initramfs.
 python3 -I - "$file_initrd" <<'PY' || bad "the initramfs lacks the touch firmware"
