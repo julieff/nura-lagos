@@ -1,5 +1,5 @@
-# The firmware is Motorola's, copied from the phone's vendor partition;
-# tools/nura-build.sh puts it next to this file. It is never committed.
+# Motorola's firmware, copied from the phone's vendor partition
+# (vendor/firmware/csot_novatek_ts_fw.bin).
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=firmware-motorola-lagos
 pkgver=1

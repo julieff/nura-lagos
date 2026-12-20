@@ -15,9 +15,6 @@ key=$root/work/keys/nura-lagos.rsa
 pub=$root/aports/motorola-lagos-repo/nura-lagos.rsa.pub
 [ -f $key ] || { echo "no signing key $key: restore your copy of it" >&2; exit 1; }
 cmp -s <(openssl rsa -in $key -pubout 2>/dev/null) $pub || { echo "$key does not match $pub" >&2; exit 1; }
-# Motorola's touch firmware, copied from the phone: never committed.
-fw=$root/work/firmware/csot_novatek_ts_fw.bin
-[ -f $fw ] || { echo "no $fw: copy it from the phone's vendor partition" >&2; exit 1; }
 ui=${UI:-phosh}
 [ -f work/ssh/id_ed25519 ] || { mkdir -p work/ssh; ssh-keygen -q -t ed25519 -N '' -C nura-lagos-test -f work/ssh/id_ed25519; }
 
@@ -35,7 +32,6 @@ for a in aports/*/; do
 done
 tools/kernel-source.sh
 cp work/distfiles/linux-*.tar.gz $pmaports/device/testing/linux-julieff-lagos/
-cp $fw $pmaports/device/testing/firmware-motorola-lagos/
 
 # Phosh, or "console", not "none": without a UI package pmbootstrap only
 # offers OpenRC. Both default to systemd, which is what feeds the watchdog.

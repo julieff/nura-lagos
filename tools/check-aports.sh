@@ -9,9 +9,8 @@ d=aports/device-motorola-lagos
 [ -f $k/APKBUILD ] && [ -f $d/APKBUILD ] || { echo "FAIL: no aports" >&2; exit 1; }
 [ -f work/pmaports/kconfigcheck.toml ] || { echo "FAIL: no work/pmaports: run tools/fetch-sources.sh" >&2; exit 1; }
 
-# Every source is a file of ours, the kernel tarball made from the pinned
-# commit, or firmware copied from the phone (work/firmware, never committed),
-# and matches its checksum.
+# Every source is a file of ours, or the kernel tarball made from the pinned
+# commit, and matches its checksum.
 tools/kernel-source.sh || bad "cannot pack the kernel source: run tools/fetch-sources.sh"
 for a in aports/*/; do
     (
@@ -20,7 +19,6 @@ for a in aports/*/; do
         . ./APKBUILD
         n=0
         for f in $source; do
-            [ -f "$f" ] || [ ! -f "$OLDPWD/work/firmware/$f" ] || f=$OLDPWD/work/firmware/$f
             [ -f "$f" ] || f=$OLDPWD/work/distfiles/$f
             want=$(awk -v n="${f##*/}" '$2 == n { print $1 }' <<< "$sha512sums")
             [ -n "$want" ] && [ "$(sha512sum "$f" 2>/dev/null | cut -d' ' -f1)" = "$want" ] ||
