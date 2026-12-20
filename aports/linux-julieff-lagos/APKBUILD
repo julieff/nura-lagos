@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=8
+pkgrel=9
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -57,6 +57,8 @@ source="
 	0017-i2c-mt65xx-set-IRQ_SEL-on-MT6768.patch
 	0018-arm64-dts-mediatek-lagos-use-the-hardware-I2C-contro.patch
 	0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
+	0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
+	0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -111,5 +113,7 @@ ac8d243c93e3f19e8100fe5267124ec5d834590aeb151f686ed26eb9b5ec28cba698625feb0310da
 06a1a7fdf36016dd443235e79a58a861571ffb6b41345c8d3c4e8aaa74edda087d5a8503b3fb9e84baf920a4c46f45568ff4143c985ab41f6ace47c4efcd9258  0017-i2c-mt65xx-set-IRQ_SEL-on-MT6768.patch
 b2008b0a9a2f5891b9be29959508cc690ca57d2b0592c3ef7212a510c5a92ba8e6becd1f3678464ae946469406c29e11b5c9b7cc4d3c260e0609409ce5e697a2  0018-arm64-dts-mediatek-lagos-use-the-hardware-I2C-contro.patch
 01394ee53224295e8ee20eb460c60a0637146dac7dd395f01f79d9ad69ac141aedfc6a8469e80a026dc90c364c6b6cab7f4b44c77d1dbfe8e2eb5fc1b8055917  0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
-2dde2911d8eaf887bffab4118ce67887f2d27782e9b28cc581dbd2781a1b4b32dc6065603fc29d7a56fb2db8e6293955548d03c1457969239c5b704793c8381e  config-julieff-lagos.aarch64
+ac63c78e468816da1433c76e947fc3da1c39d8ed9b50db255e310242abb6c6dc7254fd347df45951180153b9801c26402883b3ebf6f5533c54d5dde0a1376fb5  0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
+607ed45ee55081469a9118d8613ac884729aad1e608a277036cd73bd9949deecb627cab2a3b5974bd3348b0798b2f0e91a1e313a450a43c73bead6d2bdeb88ff  0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
+643763c5f5f54a33b3026a6c343659cb640e49cc09239c866f7a08116c6bd6c1695d27c4519253557bb9c590d31a4ef61c50e511ecca84dca176dc03509a6d01  config-julieff-lagos.aarch64
 "
