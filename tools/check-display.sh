@@ -27,8 +27,9 @@ panel() {
     [ -n "$c" ] || die "no DSI connector"
     v=$(p "cat $c/status $c/enabled; head -n 1 $c/modes" | tr '\n' ' ')
     [[ $v == "connected enabled 720x1640"* ]] || die "connector: $v"
-    n=$(p 'ls -d /sys/class/drm/card[0-9] | wc -l' | tail -n 1)
-    [ "$n" = 1 ] || die "$n display devices, not one: the firmware framebuffer was not replaced"
+    # The GPU is a card too; only the display pipeline may drive the screen.
+    v=$(p 'for c in /sys/class/drm/card[0-9]; do basename $(readlink $c/device/driver); done | grep -v panfrost | tr "\n" " "')
+    [ "$v" = "mediatek-drm " ] || die "display devices '$v', not mediatek-drm alone: the firmware framebuffer was not replaced"
     log=$(p 'dmesg')
     grep -iE '(dsi|csot|panel).*(timeout|fail|error|cannot)' <<< "$log" && die "errors from the display"
     # What the fitted CSOT panel answers.
