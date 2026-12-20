@@ -71,7 +71,7 @@ Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) *
 - **Do not leave it charging unattended.** The guard needs a running Linux. Powered off, in U-Boot or after a crash the charger keeps its last setting, and it is not proven that the chip's own temperature protection is connected to the battery.
 - Kernel packages before `7.4_rc7-r2` charge at about 130 mA while reporting 960 mA, with no temperature limit.
 - Not there yet: fast charging, Type-C/PD, OTG, suspend, shutdown on low battery.
-- The SoC's i2c controller driver (`i2c-mt65xx`) does not work here: transfers report success and read zeros. The charger is on a bit-banged bus (`i2c-gpio`) instead.
+- Kernel packages before `7.4_rc7-r7` drive the charger's bus in software (`i2c-gpio`): mainline's `i2c-mt65xx` needs the `IRQ_SEL` bit set on this SoC (patch 0017).
 
 ## Debugging a mainline kernel (nothing is written to the phone)
 With the phone in U-Boot's fastboot (hold volume up while U-Boot starts):

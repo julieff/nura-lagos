@@ -11,7 +11,7 @@ bl='/sys/class/backlight/*'
 # Reads only: the bias chip's two output voltages and its control register.
 bias() {
     local n v out=
-    n=$(p 'for d in /sys/bus/i2c/devices/i2c-*; do grep -qs i2c-bias $d/of_node/name && echo ${d##*-}; done' | head -n 1)
+    n=$(p 'ls /sys/bus/platform/devices/11007000.i2c/ | grep "^i2c-"' | sed 's/i2c-//' | head -n 1)
     [ -n "$n" ] || die "the bias chip's bus is not there"
     for r in 0x00 0x01 0x03; do
         v=$(p "i2cget -y -f $n 0x3e $r" | tail -n 1)
