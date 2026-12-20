@@ -7,8 +7,8 @@ tools/in-docker.sh bash -ec '
     export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     o=/src/work/build-config
     rm -rf $o && mkdir -p $o
-    cd work/linux
+    cd linux-lagos
     scripts/kconfig/merge_config.sh -m -O $o arch/arm64/configs/mt6768_defconfig \
-        ../../linux/lagos.config ../../linux/pmos.config >/dev/null
+        ../linux/lagos.config ../linux/pmos.config >/dev/null
     make -s O=$o olddefconfig
     cp $o/.config "/src/$1"' - "$1"

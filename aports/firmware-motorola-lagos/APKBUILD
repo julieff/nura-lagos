@@ -1,10 +1,12 @@
 # Motorola's firmware, copied from the phone's vendor partition
-# (vendor/firmware/csot_novatek_ts_fw.bin and spk-fs1800.bin).
+# (vendor/firmware/): the touchscreen and speaker amplifier files, and the
+# Wi-Fi/Bluetooth chip's (the MT6631 connectivity block: WMT_SOC.cfg, soc1_0_*,
+# WIFI_RAM_CODE_*, the *.cfg files), loaded by wmt_drv from linux-lagos.
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=firmware-motorola-lagos
 pkgver=1
-pkgrel=1
-pkgdesc="Touchscreen and speaker amplifier firmware for the Motorola Moto G06"
+pkgrel=2
+pkgdesc="Touchscreen, speaker amplifier and Wi-Fi/Bluetooth firmware for the Motorola Moto G06"
 url="https://github.com/julieff/nura-lagos"
 arch="aarch64"
 license="proprietary"
@@ -13,10 +15,25 @@ source="
 	csot_novatek_ts_fw.bin
 	spk-fs1800.bin
 	10-touch-firmware.files
+	WMT_SOC.cfg
+	BT_FW.cfg
+	wifi.cfg
+	connfem.cfg
+	txpowerctrl.cfg
+	txpowerctrl16.cfg
+	txpowerctrllite.cfg
+	soc1_0_patch_mcu_1a_1_hdr.bin
+	soc1_0_ram_bt_1a_1_hdr.bin
+	soc1_0_ram_mcu_1a_1_hdr.bin
+	soc1_0_ram_wifi_1a_1_hdr.bin
+	WIFI_RAM_CODE_soc1_0_1a_1.bin
 "
 
 package() {
 	install -Dm644 "$srcdir"/csot_novatek_ts_fw.bin "$srcdir"/spk-fs1800.bin \
+		-t "$pkgdir"/usr/lib/firmware
+	cd "$srcdir"
+	install -Dm644 WMT_SOC.cfg BT_FW.cfg wifi.cfg connfem.cfg txpowerctrl.cfg txpowerctrl16.cfg txpowerctrllite.cfg soc1_0_patch_mcu_1a_1_hdr.bin soc1_0_ram_bt_1a_1_hdr.bin soc1_0_ram_mcu_1a_1_hdr.bin soc1_0_ram_wifi_1a_1_hdr.bin WIFI_RAM_CODE_soc1_0_1a_1.bin \
 		-t "$pkgdir"/usr/lib/firmware
 	# The touch driver is built in and loads its file before the root is
 	# mounted. The amplifier driver loads its file on first use.
@@ -28,4 +45,16 @@ sha512sums="
 b86d97a90ff2a4465c88f3e7a079e1b1351114d891279bbf69e8a0ffc743c89fe71d22d82d301cbddcb8b0dc474492d3efcfb9b0ab5a9b7bfb5b9192b181edaa  csot_novatek_ts_fw.bin
 47bb49c2fc3d1fb513dd6f9385ebdd31e3fb17e848350f8d5532f1b9a34204de2c37ecbef3c8cee492caaf819327f446e0239cff68c86c8d5db3767b99252203  spk-fs1800.bin
 752b0dc3d10635973e4b6cbcafc12c6964f3f82e3ab95f49c8da792adcd61ce07e680823540ecaa2e6f390dcda1146ad2e97f505a476eb67cfe88c1119f1b2aa  10-touch-firmware.files
+82b1bb10e2efd9f07b70486aad75175facc375f43944f904dcbad937684c7c92771a3d8952af159a2fef6d4480b598c6de75e014d45a91a83d1e1e337e3241db  WMT_SOC.cfg
+ca59c79920809ed23c7f2e49e30729e2d8e5c121503d19f460ed325692945b14bdabdaa51b73092ecfed0703d78fb355d7ba8fe8e59d5f291d08f4d319e2bbd0  BT_FW.cfg
+364120868782afc6d653d989a3015fe7c751f5b39f7153fba26e536b5afb5ce5657644bd2778324787f7a1ac24e5e8951cebc6b227695402a817a05b32f8cdd9  wifi.cfg
+cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e  connfem.cfg
+268f20ee35f45f50faa71351d0571878159c55a5fde9cc8d0737e628a8c1d3375ce90a96d94af6a74bdcab4181fe36ae6ecd15f3ac8780076ee523b23a899df1  txpowerctrl.cfg
+f375bff49463f991ebad87a9667bfb4656c6bb2478fceb464fa7c87333597eb9f546f4c1b1331332aa8c76be6a2021b5cc77e61a2f785bb6d722ceeefed8a098  txpowerctrl16.cfg
+be2cc0d535722720a4903620709e5575000eb4659bac55d110e7f23abe79f2e99eddb39831938c6283b12021446f42f43603d18673700285c84368f3a46f2cc1  txpowerctrllite.cfg
+0418d9c01919afdb870a667f63e2bb82e81787305d2cc294f98ea7862df5804ffad1ab879374b76502e2e23e49eba4d622cc300972e27e30f1a1854a9d7973bb  soc1_0_patch_mcu_1a_1_hdr.bin
+6f30b922bf5ba4598c671304b0866f9cd73a021732a062207549e5e21c891d5c7801e68a8c55982a1fe325a862a2a3679651fe478d5346fcba8eb46f20861367  soc1_0_ram_bt_1a_1_hdr.bin
+18d9e03dd80a8f626c12c403c202f7099abe67b0f9cf736c01d281c8daee5da3b96799efb8784c1ab8a7cb871139224b2d573602746cab7adc9c0b8f81d19ca6  soc1_0_ram_mcu_1a_1_hdr.bin
+ca3bba2f8de415c166abd56ab65b394ccbaf38caffcf44c4f89f462a2489a33beec36213a5bff4474d15b8e6a33e8a3e7e610235f4f4e044e9dd17a15b2579cc  soc1_0_ram_wifi_1a_1_hdr.bin
+d169751e884e7eec7f62e6247b08565a45bf0db31d076b6ebc5221d427b886408a022f75b229f977bc8a69e6ad234ab58a0ffac01c608fc947391273b2d1c262  WIFI_RAM_CODE_soc1_0_1a_1.bin
 "

@@ -11,13 +11,17 @@ fetch() { # directory, url, commit
 }
 fetch u-boot https://github.com/mt6768-mainline/u-boot.git 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
 
-fetch linux https://github.com/mt6768-mainline/linux.git 57216bc21fc5ca27a1331335909f17218b1054a7
+# Our kernel repository, linux-lagos, is not fetched: it is the mt6768-mainline
+# commit below plus our commits on the branch "lagos" (see tools/kernel-source.sh).
+base=57216bc21fc5ca27a1331335909f17218b1054a7
+[ -d "$work/../linux-lagos/.git" ] || { echo "no linux-lagos repository next to tools/" >&2; exit 1; }
+git -C "$work/../linux-lagos" merge-base --is-ancestor $base lagos ||
+    { echo "linux-lagos: branch lagos is not based on mt6768-mainline $base" >&2; exit 1; }
 
 apply() { # directory, base commit, patch directory
     "$work/../tools/apply-patches.sh" "$work/$1" "$2" "$3"
 }
 apply u-boot 906bc22b59a1de4d53a83e6d5c88c2919aad8c06 "$work/../patches/u-boot"
-apply linux 57216bc21fc5ca27a1331335909f17218b1054a7 "$work/../aports/linux-julieff-lagos"
 
 # Static busybox for the initramfs. Debian's has telnetd and udhcpd; Alpine's does not.
 bb=$work/busybox.deb

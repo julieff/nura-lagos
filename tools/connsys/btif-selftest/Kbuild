@@ -1,2 +1,2 @@
 obj-m := btif_selftest.o
-ccflags-y += -I$(src)/../../../work/connsys/src/btif/inc
+ccflags-y += -I$(src)/../../../linux-lagos/vendor/mediatek/connectivity/btif/inc

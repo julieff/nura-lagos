@@ -1,20 +1,22 @@
 # Kernel config: mt6768_defconfig + linux/lagos.config + linux/pmos.config,
 # written by tools/dev/gen-kernel-config.sh.
-# Source: tools/kernel-source.sh packs commit $_commit of $url,
+# Source: linux-lagos, our kernel repository: mt6768-mainline (the commit named in
+# tools/fetch-sources.sh) plus our commits, with MediaTek's connectivity drivers in
+# vendor/mediatek/connectivity. tools/kernel-source.sh packs commit $_commit of it,
 # and tools/nura-build.sh puts the tarball next to this file.
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=11
+pkgrel=12
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="57216bc21fc5ca27a1331335909f17218b1054a7"
+_commit="69450d19bb008fefbd665e6cf51a2fdf066fab36"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
 _config="config-$_flavor.aarch64"
-url="https://github.com/mt6768-mainline/linux"
+url="https://github.com/julieff/linux-lagos"
 license="GPL-2.0-only"
 options="!strip !check !tracedeps
 	pmb:cross-native
@@ -37,39 +39,23 @@ makedepends="
 	zstd
 "
 source="
-	linux-$_commit.tar.gz
-	0001-arm64-dts-mediatek-mt6768-fix-the-OVL0-2L-IOMMU-port.patch
-	0002-arm64-dts-mediatek-add-Motorola-Moto-G06-lagos.patch
-	0003-arm64-dts-mediatek-lagos-add-the-charger-s-i2c-bus.patch
-	0004-arm64-dts-mediatek-lagos-add-the-battery-and-fuel-ga.patch
-	0005-power-supply-sgm41542-charge-within-limits-without-u.patch
-	0006-arm64-dts-mediatek-lagos-add-the-charger.patch
-	0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
-	0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
-	0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
-	0010-drm-panel-csot-nt36528a-check-the-ID-first-and-take-.patch
-	0011-Input-novatek-nvt-ts-add-the-NT36528A-and-enable-it-.patch
-	0012-drm-panel-csot-nt36528a-run-the-link-at-the-vendor-s.patch
-	0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
-	0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
-	0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
-	0016-arm64-dts-mediatek-lagos-add-the-vibration-motor.patch
-	0017-i2c-mt65xx-set-IRQ_SEL-on-MT6768.patch
-	0018-arm64-dts-mediatek-lagos-use-the-hardware-I2C-contro.patch
-	0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
-	0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
-	0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
-	0022-ASoC-mt6358-start-outputs-at-10-dB.patch
-	0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
-	0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
-	0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
-	0026-ASoC-codecs-add-the-MT6358-headset-plug-detection.patch
-	0027-mfd-mt6397-add-the-MT6358-accdet-cell.patch
-	0028-ASoC-mediatek-mt6768-mt6358-add-the-headset-jack.patch
-	0029-arm64-dts-mediatek-lagos-add-the-headset-plug-detect.patch
+	linux-lagos-$_commit.tar.gz
 	$_config
 "
-builddir="$srcdir/linux-$_commit"
+builddir="$srcdir/linux-lagos-$_commit"
+
+# MediaTek's connectivity drivers, built against this kernel's headers.
+# Each is an out-of-tree module directory inside linux-lagos.
+_vendor="vendor/mediatek/connectivity"
+_vendor_make() { # module directory, make target
+	# wmt_drv needs the symbols of btif_drv, which is built first.
+	local syms="$builddir/Module.symvers"
+	[ "$1" = btif ] || syms="$syms $builddir/$_vendor/btif/Module.symvers"
+	make ARCH="$_carch" LLVM=1 M="$_vendor/$1" "$2" \
+		CONFIG_MTK_BTIF=m CONFIG_MTK_COMBO=y MTK_PLATFORM=mt6768 \
+		KO_CODE_PATH="$builddir/$_vendor/common" \
+		KBUILD_EXTRA_SYMBOLS="$syms"
+}
 
 prepare() {
 	default_prepare
@@ -81,6 +67,9 @@ build() {
 	unset LDFLAGS
 	make ARCH="$_carch" LLVM=1 \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor"
+	# btif first: wmt_drv links against its symbols.
+	_vendor_make btif modules
+	_vendor_make common modules
 }
 
 package() {
@@ -94,6 +83,10 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir/boot/dtbs"
+	for m in btif common; do
+		_vendor_make $m modules_install \
+			INSTALL_MOD_PATH="$pkgdir"/usr INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra
+	done
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 
 	install -D "$builddir"/include/config/kernel.release \
@@ -101,35 +94,6 @@ package() {
 }
 
 sha512sums="
-3beec57f98259169b6447750eeea6a87380892b5322817ce7d1812527907b823882eec6f07e0837058e2f93681f1e7aaeef03ab691ecb6d98c62eb7c54f40fca  linux-57216bc21fc5ca27a1331335909f17218b1054a7.tar.gz
-6aa462d27a7e4c0dfd92a90c163c9556e5752cf861ff0991fdf20849e73c8fa56d539c0f16929142b4fc5e71c2b3f6b2fdb8bafc5cbf79a1672c456a257c084c  0001-arm64-dts-mediatek-mt6768-fix-the-OVL0-2L-IOMMU-port.patch
-0a1a9d09ad746bdfb872e22e3f2fb6491737e2ac0e4117f25c9f8576158a59d53c128038559a743e4696b978f5b3db78851c1ac587f2ba06b3f51ad24e9d7f90  0002-arm64-dts-mediatek-add-Motorola-Moto-G06-lagos.patch
-f96a93817069e3921c369e1e6359452ce13a843bc9d692f9c2bfffd6d7db9b0bc3b19bc2fc953a6877168725e52d87a0feac8af838a09a1fb7327e7a9c4f39c4  0003-arm64-dts-mediatek-lagos-add-the-charger-s-i2c-bus.patch
-0e426853b366995e04f1da728b9bb39753279bbb1961f36af93d895ca4050bb62104bf5074ba58cf341dc3720f81398dac75574645281e159baa35609d880fb9  0004-arm64-dts-mediatek-lagos-add-the-battery-and-fuel-ga.patch
-9d30a5eae50395eced613ae3a993ab9b7cb586cd639abbaf6142379a59733a2818658667e6cf1abf7f740085fdbc607bb28c4e639adeeb0c536b9f402b5afa63  0005-power-supply-sgm41542-charge-within-limits-without-u.patch
-23f5123999146ae84febdf1cc04a1f58351d1f3e9afc793dec0d63791ea8693fb958a1872c062ddc0027205dcbcc92e48edabc191960fe110679e338a57c710b  0006-arm64-dts-mediatek-lagos-add-the-charger.patch
-51788cfaa9d590fd6f6eeb5cc33c318ecc908555787ead24f7a990f361d5b102546c007abbf2009364e833972caad0bda57af86d86dad49db6d2c873fd8dd610  0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
-c8f95bc91b5b5e788d77bf34ea42c9d51a5a42b23aa95f3fdd2358fe54097dcd08781e58a7bd49d590b78804281334c660c5cab3f44bd9bebc9cb01cea5d1c2e  0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
-d012de92a6e63cabb6d8f7f8a876adb7410f01fb48634d8164571ca533e8b4069b82d156206dc2e9931382bc2e2cda788602f46f03ec47ca7fc1d4db36213851  0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
-7e3571fb554086a2cf8adabb5e760db2837865fea2a3730e7eb0c145c2639a219f06da0252baa8022adbd540131bc8a4e767a0ae58e072e21793057452c610c5  0010-drm-panel-csot-nt36528a-check-the-ID-first-and-take-.patch
-475ebea07dc11b8b9e0e6f7e4038cb0c6f8b3fa52ea2a0345420841b99f600c0e03b87b39432975e07b8067abcd4e7fba38640b36672c5f061cd7215eaef5c51  0011-Input-novatek-nvt-ts-add-the-NT36528A-and-enable-it-.patch
-3ec8b28c85c21b25b2fa5a05e6814aefe2a614a3bdbd7ca16bdcb2cbbf63d800d517626a9713fda4e440d001ee0f13838367df55a2faf15e2772d65424f406b1  0012-drm-panel-csot-nt36528a-run-the-link-at-the-vendor-s.patch
-5aa8b42f891d311805b0686e01737d7d12a6da70ab439b7f7c1e17695b741b626090530ae35d8ef8fc2f7cb1813682add34af0379a2be81480248a2edda7c144  0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
-a8baea622a05078387040794c49eb637f328697cf57dd1f777f653cfcfdde17bd537e6b91fcd824539be34553f6d3b998edf1b44f1195840b257a000fd0fcc2f  0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
-54a32505f69c0e21e41417ecff2991c7c83ae52ba64fb7942a6478da63911635d2114386a37f0f130ce488becc5ba909319a782035de7b6892ae8efef9a01107  0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
-ac8d243c93e3f19e8100fe5267124ec5d834590aeb151f686ed26eb9b5ec28cba698625feb0310da5c067bf4e3ee2e9680bca211aee4e9f00f5414f93c12b737  0016-arm64-dts-mediatek-lagos-add-the-vibration-motor.patch
-06a1a7fdf36016dd443235e79a58a861571ffb6b41345c8d3c4e8aaa74edda087d5a8503b3fb9e84baf920a4c46f45568ff4143c985ab41f6ace47c4efcd9258  0017-i2c-mt65xx-set-IRQ_SEL-on-MT6768.patch
-b2008b0a9a2f5891b9be29959508cc690ca57d2b0592c3ef7212a510c5a92ba8e6becd1f3678464ae946469406c29e11b5c9b7cc4d3c260e0609409ce5e697a2  0018-arm64-dts-mediatek-lagos-use-the-hardware-I2C-contro.patch
-01394ee53224295e8ee20eb460c60a0637146dac7dd395f01f79d9ad69ac141aedfc6a8469e80a026dc90c364c6b6cab7f4b44c77d1dbfe8e2eb5fc1b8055917  0019-arm64-dts-mediatek-lagos-add-the-microSD-slot.patch
-ac63c78e468816da1433c76e947fc3da1c39d8ed9b50db255e310242abb6c6dc7254fd347df45951180153b9801c26402883b3ebf6f5533c54d5dde0a1376fb5  0020-ASoC-mediatek-mt6768-mt6358-register-without-a-speak.patch
-607ed45ee55081469a9118d8613ac884729aad1e608a277036cd73bd9949deecb627cab2a3b5974bd3348b0798b2f0e91a1e313a450a43c73bead6d2bdeb88ff  0021-arm64-dts-mediatek-lagos-add-the-sound-card.patch
-94b1cc9355c9e02c30087a1588258ae430e3175103575d7fe2652908044e7f3738a31ee1cb302208b44d37710ed874124729ff5988b152b236aa52c60e28545c  0022-ASoC-mt6358-start-outputs-at-10-dB.patch
-bb548e7cd739a4964a05b683eb89a613a54e07a5e4ca76147efd914d9d65f7a5e6c8aa99501833e7e10511a8cfe78813a3d5d577a9f41bb0c4997d8b9e4cb194  0023-ASoC-codecs-add-the-FourSemi-FS1800-speaker-amplifie.patch
-878abb9cf04135d3c5525ef7f5858d1dee0fe208c78d7f162bde6b1c4787123b7b6e8b37b2bb9de6c067634c49c2f79e057c9961196be389ae002cf83f71014c  0024-ASoC-mediatek-mt6768-mt6358-take-auxiliary-devices-a.patch
-85aeb54b845f3fae8b95165d9f4de46cbed5ef18ba008e1a6e24e450e0feba9db7945027967722863169fbd0684be651d0f6bc6dc4a77d1490d6ae0691d9112f  0025-arm64-dts-mediatek-lagos-add-the-speaker-amplifier.patch
-c1cb179192d51ec5d63ac53e6a881dfd7c5eb3b0dd420a1a34ed371513e4e361587c4fb631e58fff159395253d8a34c670a86e316c9cc2493eccbd10ee13e8b0  0026-ASoC-codecs-add-the-MT6358-headset-plug-detection.patch
-b0390b73441b3436d48508c30771c34266111ca4f3f7e128e47be670f09fbbcf2a187e158d6f5b12b57f51dd5a518e4520fa83e720d742f72f02fdec4d03fffe  0027-mfd-mt6397-add-the-MT6358-accdet-cell.patch
-d2d958d4d1b36a8bfc6a8e8fd18f36c8a10ed18deadc102a8698476ba0296b77e2204f4ba2004d543e5b16281d303d690779f895c23d48d4ee856b60eedeafa7  0028-ASoC-mediatek-mt6768-mt6358-add-the-headset-jack.patch
-f48b0522505a32a293fe2a3539b03bad4c5777db77ed34b21cbdca6a8fcb94ad0c966d59ff4c92f650870e2b2eee5702c448a9c177ca46f76962197c0950dd03  0029-arm64-dts-mediatek-lagos-add-the-headset-plug-detect.patch
+ea14c02c1ddada6ea7a7241a83f2fa012bdf18538fae2504e13cf4ac60d67eef8ba7d8107c5b2d5ef308949857a9b76652b061fe95a9b74c04fdc1791602511a  linux-lagos-69450d19bb008fefbd665e6cf51a2fdf066fab36.tar.gz
 24034307cba4775eb35d9cfbf93acfadcb405f1df07960ca0b3b0a78828dea61ce68851c926d2c6c138160074f5a78401f73cbc580362b5d2b6b48af2e453225  config-julieff-lagos.aarch64
 "

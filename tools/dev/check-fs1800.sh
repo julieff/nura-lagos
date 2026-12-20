@@ -10,7 +10,7 @@ fw=work/firmware/spk-fs1800.bin
 mkdir -p work/fs1800
 python3 - "$fw" <<'PY'
 import sys
-src = open('work/linux/sound/soc/codecs/fs1800.c').read()
+src = open('linux-lagos/sound/soc/codecs/fs1800.c').read()
 defs = src[src.index('#define FS1800_DEVID'):src.index('/*\n * The names are the scenes')]
 body = src[src.index('/* The bytes at @offset'):src.index('static int fs1800_power_up')]
 pre = r'''#include <stdio.h>

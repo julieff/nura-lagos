@@ -28,8 +28,11 @@ for a in aports/*/; do
     ) || fail=1
 done
 
-pin=$(grep -oE '^fetch linux \S+ [0-9a-f]{40}' tools/fetch-sources.sh | awk '{print $4}')
-[ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$pin" ] || bad "kernel aport is not at the pinned commit"
+base=$(sed -n 's/^base=//p' tools/fetch-sources.sh)
+head=$(git -C linux-lagos rev-parse lagos) || bad "no linux-lagos repository"
+[ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$head" ] || bad "kernel aport is not at the head of linux-lagos (branch lagos)"
+git -C linux-lagos merge-base --is-ancestor $base lagos || bad "linux-lagos is not based on mt6768-mainline $base"
+[ -z "$(git -C linux-lagos status --porcelain --untracked-files=no)" ] || bad "linux-lagos has uncommitted changes"
 
 cfg=$k/config-julieff-lagos.aarch64
 tools/dev/gen-kernel-config.sh work/gen-config >/dev/null || bad "cannot generate the kernel config"
@@ -61,6 +64,8 @@ done
 # Nothing to be published may carry a personal address.
 addr=$(grep -rhE '^(From|Signed-off-by):|^maintainer=|# (Co-)?[Mm]aintainer' aports patches |
        grep '@' | grep -v '@users\.noreply\.github\.com' || true)
+addr+=$(git -C linux-lagos log --format='%ae%n%ce%n%(trailers:key=Signed-off-by,key=Co-authored-by,valueonly)' $base..lagos |
+       grep '@' | grep -v '@users\.noreply\.github\.com\|<noreply@anthropic\.com>' || true)
 [ -z "$addr" ] || bad "a personal address would be published: $(wc -l <<< "$addr") line(s)"
 
 [ $fail = 0 ] && echo "PASS: aports"
