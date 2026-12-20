@@ -1,0 +1,76 @@
+From 4033c65c076619f939bae41e5f58db4f3cc98674 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 22:36:45 +0100
+Subject: [PATCH] Port the debug utility alarm, osal timers and strcpy
+
+---
+ common_main/linux/osal.c              | 6 +++---
+ debug_utility/connsys_debug_utility.c | 8 +++-----
+ 2 files changed, 6 insertions(+), 8 deletions(-)
+
+diff --git a/common_main/linux/osal.c b/common_main/linux/osal.c
+index 9ff0abf..7d366cc 100644
+--- a/common_main/linux/osal.c
++++ b/common_main/linux/osal.c
+@@ -120,7 +120,7 @@ INT32 osal_strncmp(const PINT8 dst, const PINT8 src, UINT32 len)
+ 
+ PINT8 osal_strcpy(PINT8 dst, const PINT8 src)
+ {
+-	return strncpy(dst, src, strlen(src)+1);
++	return memcpy(dst, src, strlen(src) + 1);
+ }
+ 
+ PINT8 osal_strncpy(PINT8 dst, const PINT8 src, UINT32 len)
+@@ -858,7 +858,7 @@ INT32 osal_timer_stop(P_OSAL_TIMER pTimer)
+ {
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer(timer);
++	timer_delete(timer);
+ 	return 0;
+ }
+ 
+@@ -866,7 +866,7 @@ INT32 osal_timer_stop_sync(P_OSAL_TIMER pTimer)
+ {
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer_sync(timer);
++	timer_delete_sync(timer);
+ 	return 0;
+ }
+ 
+diff --git a/debug_utility/connsys_debug_utility.c b/debug_utility/connsys_debug_utility.c
+index b0039f3..b75a6a3 100644
+--- a/debug_utility/connsys_debug_utility.c
++++ b/debug_utility/connsys_debug_utility.c
+@@ -558,7 +558,7 @@ static int connlog_set_alarm_timer(void)
+ 	ktime_t kt;
+ 
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
+-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
+ 
+ 	pr_info("[connsys_log_alarm] alarm timer enabled timeout=[%d]", gDev.log_alarm.alarm_sec);
+ 	return 0;
+@@ -680,8 +680,7 @@ EXPORT_SYMBOL(connsys_log_blank_state_changed);
+ * RETURNS
+ *  void
+ *****************************************************************************/
+-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
+-	ktime_t now)
++static void alarm_timer_handler(struct alarm *alarm, ktime_t now)
+ {
+ 	ktime_t kt;
+ 	struct rtc_time tm;
+@@ -697,10 +696,9 @@ static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
+ 
+ 	spin_lock_irqsave(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
+-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
+ 	spin_unlock_irqrestore(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 
+-	return ALARMTIMER_NORESTART;
+ }
+ 
+ /*****************************************************************************

@@ -1,0 +1,36 @@
+From 6fe7a698ec450056e9d1669d2a71caa98b36b854 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 22:37:28 +0100
+Subject: [PATCH] Stand in for the removed legacy GPIO calls
+
+---
+ Kbuild                   | 1 +
+ common_main/linux/osal.c | 3 ++-
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/Kbuild b/Kbuild
+index fc60c7a..6161a3a 100644
+--- a/Kbuild
++++ b/Kbuild
+@@ -163,6 +163,7 @@ ccflags-y += -I$(KO_CODE_PATH)/common_detect/drv_init/inc
+ ccflags-y += -I$(KO_CODE_PATH)/common_detect
+ ccflags-y += -I$(KO_CODE_PATH)/debug_utility
+ ccflags-y += -I$(KO_CODE_PATH)/../glue
++ccflags-y += -include $(KO_CODE_PATH)/../glue/linux/gpio_legacy.h
+ 
+ $(MODULE_NAME)-objs += common_detect/wmt_detect_pwr.o
+ $(MODULE_NAME)-objs += common_detect/wmt_detect.o
+diff --git a/common_main/linux/osal.c b/common_main/linux/osal.c
+index 7b93f33..f69584b 100644
+--- a/common_main/linux/osal.c
++++ b/common_main/linux/osal.c
+@@ -125,7 +125,8 @@ PINT8 osal_strcpy(PINT8 dst, const PINT8 src)
+ 
+ PINT8 osal_strncpy(PINT8 dst, const PINT8 src, UINT32 len)
+ {
+-	return strscpy(dst, src, len);
++	strscpy(dst, src, len);
++	return dst;
+ }
+ 
+ PINT8 osal_strcat(PINT8 dst, const PINT8 src)
