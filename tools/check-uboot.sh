@@ -10,13 +10,23 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 on()  { grep -qx "CONFIG_$1=y" $b/.config || bad "CONFIG_$1 is not enabled"; }
 off() { ! grep -qx "CONFIG_$1=y" $b/.config || bad "CONFIG_$1 must be off"; }
 
-# Nothing may let U-Boot write the eMMC on its own or on a USB command.
+# U-Boot writes the eMMC only on "fastboot flash" or "fastboot erase", and only
+# boot_b (itself) and userdata (Nura): never the GPT, preloader, lk or seccfg.
+on  FASTBOOT_FLASH
+on  FASTBOOT_FLASH_MMC
+grep -qx 'CONFIG_FASTBOOT_MMC_PARTITIONS="boot_b userdata"' $b/.config ||
+    bad "fastboot may flash more than boot_b and userdata"
+grep -q 'fb_mmc_allowed((const char \*)info.name' work/u-boot/drivers/fastboot/fb_mmc.c ||
+    bad "fastboot does not check the partition an alias resolves to"
 off FASTBOOT_CMD_OEM_FORMAT
 off FASTBOOT_MMC_BOOT_SUPPORT
-off FASTBOOT_FLASH
-# `fastboot oem run:` runs any command, so the writers must not be built at all.
-for o in MMC_WRITE MMC_HW_PARTITIONING SUPPORT_EMMC_BOOT SUPPORT_EMMC_RPMB CMD_MMC_RPMB \
-         CMD_BKOPS_ENABLE CMD_GPT CMD_BCB CMD_WRITE FAT_WRITE EXT4_WRITE CMD_USB_MASS_STORAGE; do
+off FASTBOOT_MMC_USER_SUPPORT
+off FASTBOOT_UUU_SUPPORT
+# Flashing builds the eMMC write path in, and `fastboot oem run:` runs any
+# command: so no command that writes a block device may be built at all.
+for o in CMD_MMC MMC_HW_PARTITIONING SUPPORT_EMMC_BOOT SUPPORT_EMMC_RPMB CMD_MMC_RPMB \
+         CMD_BKOPS_ENABLE CMD_GPT CMD_MBR CMD_BCB CMD_AB_SELECT CMD_AVB CMD_DFU CMD_WRITE \
+         FAT_WRITE EXT4_WRITE CMD_USB_MASS_STORAGE EFI_LOADER CMD_NVEDIT_EFI; do
     off $o
 done
 # A button press must not drop to a prompt that has no keyboard.

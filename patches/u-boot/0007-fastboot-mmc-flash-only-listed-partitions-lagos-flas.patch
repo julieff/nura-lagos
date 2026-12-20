@@ -1,0 +1,150 @@
+From 77bad8281fbd17949ffc27862628feeae3de30d7 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 04:28:50 +0100
+Subject: [PATCH] fastboot: mmc: flash only listed partitions; lagos: flash
+ boot_b and userdata
+
+CONFIG_FASTBOOT_MMC_PARTITIONS lists the only eMMC partitions "fastboot
+flash" and "fastboot erase" may write; every other target, including the
+GPT, MBR and hardware partitions, and any alias that resolves elsewhere,
+is refused.
+
+lagos turns flashing on for boot_b (U-Boot itself) and userdata (Nura),
+so an image can be written with fastboot, and drops the mmc command, the
+only built command that would otherwise reach the eMMC write path.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ configs/lagos_defconfig   |  9 +++++----
+ drivers/fastboot/Kconfig  | 10 ++++++++++
+ drivers/fastboot/fb_mmc.c | 38 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 53 insertions(+), 4 deletions(-)
+
+diff --git a/configs/lagos_defconfig b/configs/lagos_defconfig
+index 2c2ff811..674dd902 100644
+--- a/configs/lagos_defconfig
++++ b/configs/lagos_defconfig
+@@ -51,8 +51,6 @@ CONFIG_CMD_GPIO_READ=y
+ CONFIG_CMD_I2C=y
+ CONFIG_CMD_LOADM=y
+ CONFIG_CMD_LSBLK=y
+-CONFIG_CMD_MMC=y
+-CONFIG_CMD_MMC_REG=y
+ CONFIG_MMC_SPEED_MODE_SET=y
+ CONFIG_CMD_PART_DUPCHECK=y
+ CONFIG_CMD_POWEROFF=y
+@@ -125,8 +123,11 @@ CONFIG_ENV_SOURCE_FILE="lagos"
+ CONFIG_DEFAULT_DEVICE_TREE="mt6768-motorola-lagos"
+ CONFIG_ENV_IS_NOWHERE=y
+ CONFIG_VIDEO_SIMPLE=y
+-# CONFIG_FASTBOOT_FLASH is not set
+-# CONFIG_MMC_WRITE is not set
++CONFIG_FASTBOOT_FLASH=y
++CONFIG_FASTBOOT_FLASH_MMC=y
++CONFIG_FASTBOOT_FLASH_MMC_DEV=0
++# Nura and U-Boot itself, nothing else (see check-uboot.sh).
++CONFIG_FASTBOOT_MMC_PARTITIONS="boot_b userdata"
+ # CONFIG_MMC_HW_PARTITIONING is not set
+ # CONFIG_SUPPORT_EMMC_BOOT is not set
+ # CONFIG_SUPPORT_EMMC_RPMB is not set
+diff --git a/drivers/fastboot/Kconfig b/drivers/fastboot/Kconfig
+index 9a5251d4..c12a7ebc 100644
+--- a/drivers/fastboot/Kconfig
++++ b/drivers/fastboot/Kconfig
+@@ -259,6 +259,16 @@ config FASTBOOT_FLASH_BLOCK_DEVICE_ID
+ 	  Device identifiers are numbered starting from 0 and the most
+ 	  common case is to use the first controller on the system.
+ 
++config FASTBOOT_MMC_PARTITIONS
++	string "Only these partitions may be flashed or erased"
++	depends on FASTBOOT_FLASH_MMC
++	default ""
++	help
++	  A space-separated list of eMMC partition names. When it is not
++	  empty, "fastboot flash" and "fastboot erase" refuse every other
++	  target, including the GPT, MBR, boot and user hardware partitions
++	  and any alias that resolves to an unlisted partition.
++
+ config FASTBOOT_GPT_NAME
+ 	string "Target name for updating GPT"
+ 	depends on FASTBOOT_FLASH_MMC && EFI_PARTITION
+diff --git a/drivers/fastboot/fb_mmc.c b/drivers/fastboot/fb_mmc.c
+index faf345fb..ea0494b0 100644
+--- a/drivers/fastboot/fb_mmc.c
++++ b/drivers/fastboot/fb_mmc.c
+@@ -363,6 +363,33 @@ static struct blk_desc *fastboot_mmc_get_dev(char *response)
+ 	return ret;
+ }
+ 
++/**
++ * fb_mmc_allowed() - Check a partition against CONFIG_FASTBOOT_MMC_PARTITIONS
++ *
++ * @name: Partition name as requested, or as found in the partition table
++ * @response: Pointer to fastboot response buffer, filled when refused
++ * Return: true if it may be written
++ */
++static bool fb_mmc_allowed(const char *name, char *response)
++{
++	const char *list = CONFIG_FASTBOOT_MMC_PARTITIONS;
++	size_t len = strlen(name);
++
++	if (!*list)
++		return true;
++	while (*list) {
++		const char *end = strchrnul(list, ' ');
++
++		if (end - list == len && !strncmp(list, name, len))
++			return true;
++		list = *end ? end + 1 : end;
++	}
++	printf("%s: '%s' is not in CONFIG_FASTBOOT_MMC_PARTITIONS\n",
++	       __func__, name);
++	fastboot_fail("partition may not be written", response);
++	return false;
++}
++
+ /**
+  * fastboot_mmc_flash_write() - Write image to eMMC for fastboot
+  *
+@@ -377,6 +404,9 @@ void fastboot_mmc_flash_write(const char *cmd, void *download_buffer,
+ 	struct blk_desc *dev_desc;
+ 	struct disk_partition info = {0};
+ 
++	if (!fb_mmc_allowed(cmd, response))
++		return;
++
+ #if CONFIG_IS_ENABLED(FASTBOOT_MMC_BOOT_SUPPORT)
+ 	if (!strcmp(cmd, CONFIG_VAL(FASTBOOT_MMC_BOOT1_NAME))) {
+ 		dev_desc = fastboot_mmc_get_dev(response);
+@@ -472,6 +502,9 @@ void fastboot_mmc_flash_write(const char *cmd, void *download_buffer,
+ 	if (!info.name[0] &&
+ 	    fastboot_mmc_get_part_info(cmd, &dev_desc, &info, response) < 0)
+ 		return;
++	/* An alias may lead elsewhere: check the partition actually found. */
++	if (!fb_mmc_allowed((const char *)info.name, response))
++		return;
+ 
+ 	if (is_sparse_image(download_buffer)) {
+ 		fastboot_block_write_sparse_image(dev_desc, &info, cmd,
+@@ -494,6 +527,9 @@ void fastboot_mmc_erase(const char *cmd, char *response)
+ 	struct disk_partition info;
+ 	struct mmc *mmc = find_mmc_device(CONFIG_VAL(FASTBOOT_FLASH_MMC_DEV));
+ 
++	if (!fb_mmc_allowed(cmd, response))
++		return;
++
+ #if CONFIG_IS_ENABLED(FASTBOOT_MMC_BOOT_SUPPORT)
+ 	if (!strcmp(cmd, CONFIG_VAL(FASTBOOT_MMC_BOOT1_NAME))) {
+ 		/* erase EMMC boot1 */
+@@ -525,6 +561,8 @@ void fastboot_mmc_erase(const char *cmd, char *response)
+ 
+ 	if (fastboot_mmc_get_part_info(cmd, &dev_desc, &info, response) < 0)
+ 		return;
++	if (!fb_mmc_allowed((const char *)info.name, response))
++		return;
+ 
+ 	/* Align blocks to erase group size to avoid erasing other partitions */
+ 	fastboot_block_raw_erase(dev_desc, &info, cmd, mmc->erase_grp_size, response);
+-- 
+2.55.0
+

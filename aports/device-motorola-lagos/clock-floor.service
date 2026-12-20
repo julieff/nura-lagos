@@ -1,0 +1,13 @@
+[Unit]
+Description=Start the clock no earlier than /etc/shadow
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=time-set.target sysinit.target systemd-timesyncd.service
+Wants=time-set.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/motorola-lagos/clock-floor
+
+[Install]
+WantedBy=sysinit.target
