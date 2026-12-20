@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the screen on a phone running the RAM kernel (telnet shell).
-# Usage: check-display.sh bias|panel|cycle|pattern
+# Usage: check-display.sh bias|panel|touch|cycle|pattern
 set -uo pipefail
 cd "$(dirname "$0")/.."
 p() { tools/phone-sh.py "$1"; }
@@ -40,9 +40,23 @@ panel() {
     echo "PASS: DSI 720x1640, $(grep -o 'panel ID.*' <<< "$log" | tail -n 1), brightness $now/$max"
 }
 
+# The touch controller is bound and reports multitouch X and Y.
+touch() {
+    local d abs
+    d=/sys/bus/spi/devices/spi2.0
+    p "[ -e $d/driver ] && readlink $d/driver" | grep -q novatek-nvt-ts-spi || die "touch driver not bound to spi2.0"
+    abs=$(p "cat $d/input/input*/capabilities/abs" | tail -n 1)
+    # ABS_MT_SLOT 0x2f, ABS_MT_POSITION_X 0x35, ABS_MT_POSITION_Y 0x36
+    python3 -c "import sys; a=int(sys.argv[1],16); sys.exit(not all(a>>b&1 for b in (0x2f,0x35,0x36)))" "${abs// /}" ||
+        die "touch input lacks multitouch X/Y: abs=$abs"
+    p 'dmesg' | grep -iE 'nvt-ts.*(fail|error|unsupported)' && die "errors from the touch driver"
+    echo "PASS: touch bound on spi2.0, abs=$abs"
+}
+
 case ${1:-} in
 bias) bias ;;
 panel) panel ;;
+touch) touch ;;
 cycle)
     before=$(bias) || exit 1
     for v in 100 1555 484; do
@@ -54,6 +68,7 @@ cycle)
         p 'echo 4 > /sys/class/graphics/fb0/blank; sleep 2; echo 0 > /sys/class/graphics/fb0/blank; sleep 2' >/dev/null
     done
     panel || exit 1
+    touch || exit 1
     after=$(bias) || exit 1
     [ "$before" = "$after" ] || die "the bias chip changed: $before -> $after"
     echo "PASS: brightness, off and on twice; $after"
@@ -62,5 +77,5 @@ pattern)
     # Red, green, blue and white bands, top to bottom (XRGB8888).
     p 'w=$(($(cat /sys/class/graphics/fb0/stride) / 4)); for c in "\000\000\377\000" "\000\377\000\000" "\377\000\000\000" "\377\377\377\000"; do printf "$c" > /tmp/px; i=0; while [ $i -lt 10 ]; do cat /tmp/px /tmp/px > /tmp/px2; mv /tmp/px2 /tmp/px; i=$((i+1)); done; dd if=/tmp/px bs=$((w*4)) count=1 2>/dev/null > /tmp/line; j=0; while [ $j -lt 410 ]; do cat /tmp/line; j=$((j+1)); done; done > /dev/fb0; echo drawn'
     ;;
-*) die "usage: check-display.sh bias|panel|cycle|pattern" ;;
+*) die "usage: check-display.sh bias|panel|touch|cycle|pattern" ;;
 esac
