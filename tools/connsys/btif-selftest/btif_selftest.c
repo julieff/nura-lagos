@@ -15,6 +15,11 @@
 
 #define BUF_SZ 4096
 
+static bool hold;
+module_param(hold, bool, 0444);
+MODULE_PARM_DESC(hold, "keep the BTIF open in loopback until rmmod");
+static unsigned long held_id;
+
 static unsigned char rx_buf[BUF_SZ];
 static unsigned int rx_len;
 static DEFINE_SPINLOCK(rx_lock);
@@ -109,6 +114,11 @@ static int __init btif_selftest_init(void)
 		mtk_wcn_btif_dbg_ctrl(id, BTIF_DUMP_BTIF_REG);
 		mtk_wcn_btif_dbg_ctrl(id, BTIF_DUMP_BTIF_IRQ);
 	}
+	if (hold) {
+		held_id = id;
+		pr_info("btif_selftest: holding the BTIF open until rmmod\n");
+		return 0;
+	}
 	mtk_wcn_btif_loopback_ctrl(id, BTIF_LPBK_DISABLE);
 out:
 	mtk_wcn_btif_close(id);
@@ -117,6 +127,10 @@ out:
 
 static void __exit btif_selftest_exit(void)
 {
+	if (held_id) {
+		mtk_wcn_btif_loopback_ctrl(held_id, BTIF_LPBK_DISABLE);
+		mtk_wcn_btif_close(held_id);
+	}
 }
 
 module_init(btif_selftest_init);
