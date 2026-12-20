@@ -9,4 +9,4 @@ tools/in-docker.sh env MOD=${MOD:-common} bash -ec '
     o=/src/work/build-linux
     make -s -C /src/work/linux O=$o modules_prepare
     make -C /src/work/linux O=$o M=/src/work/connsys/src/$MOD CONFIG_MTK_BTIF=m \
-        KBUILD_EXTRA_SYMBOLS=/src/work/build-linux/vmlinux.symvers KO_CODE_PATH=/src/work/connsys/src/common MTK_PLATFORM=mt6768 CONFIG_MTK_COMBO=y "$@" modules' - "$@"
+        KBUILD_EXTRA_SYMBOLS="/src/work/build-linux/vmlinux.symvers /src/work/connsys/src/btif/Module.symvers" KO_CODE_PATH=/src/work/connsys/src/common MTK_PLATFORM=mt6768 CONFIG_MTK_COMBO=y "$@" modules' - "$@"
