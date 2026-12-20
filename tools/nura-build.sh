@@ -65,7 +65,9 @@ build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos fir
 build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
 # --zap: a root filesystem left over from an earlier run keeps its old init.
-PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install --zap
+# The same busy /proc can stop the install at its very end: try once more.
+install() { PMB_APK_FORCE_MISSING_REPOSITORIES=1 pmb install --zap; }
+install || { sleep 10; pmb shutdown || true; install; }
 pmb export $out/export
 cp -L $out/export/motorola-lagos.img $out/motorola-lagos.img
 
