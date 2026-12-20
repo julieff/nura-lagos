@@ -11,6 +11,8 @@ install -m 755 $bb $root/bin/busybox
 install -m 755 initramfs/init $root/init
 # Firmware pulled from this phone (work/firmware, never committed).
 if [ -d work/firmware ]; then mkdir -p $root/lib/firmware; cp work/firmware/* $root/lib/firmware/; fi
+# Connectivity firmware unpacked from this phone's vendor image (work/connsys/ven, never committed).
+if [ -d work/connsys/ven/vendor/firmware ]; then mkdir -p $root/lib/firmware; cp work/connsys/ven/vendor/firmware/* $root/lib/firmware/; fi
 # Out-of-tree modules built for this kernel (work/connsys/modules, never committed).
 if [ -d work/connsys/modules ]; then mkdir -p $root/lib/modules; cp work/connsys/modules/*.ko $root/lib/modules/; fi
 # Helper programs for the connectivity bring-up (tools/connsys, built into work/connsys/bin).
