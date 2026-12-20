@@ -12,18 +12,17 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 
 | Works | Does not work yet |
 |---|---|
-| Boot from internal storage | Phone user interface |
-| Text console on screen | Touch, screen off, brightness |
-| SSH over USB | Charging and battery status |
-| 46 GB root filesystem | Wi-Fi, Bluetooth, mobile network |
-| systemd, hardware watchdog | Camera, audio |
-| | GPU acceleration |
+| Boot from internal storage | Wi-Fi, Bluetooth, mobile network |
+| Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera, audio |
+| Screen at 60 Hz, brightness, screen off and on | Suspend |
+| Touch | Vibration |
+| Charging (within 0 to 45 C) and battery status | Boot splash (Plymouth is switched off) |
+| CPU speed scaling and temperature limits | |
+| SSH over USB, systemd, hardware watchdog | |
 
 Updating an installed phone with `apk` is set up but **not tested yet**: the package repository has not been published.
 
-Linux cannot charge the battery yet, so expect it to run down.
-
-The screen is driven by the framebuffer the bootloader set up; there is no display driver of our own yet.
+The touchscreen firmware is Motorola's, copied from the phone, and ships in the `firmware-motorola-lagos` package.
 
 ## How it boots
 
@@ -56,10 +55,18 @@ The kernel source is packed from the fetched tree with `git archive`, and checke
 
 ## Installing
 
-    tools/flash-boot.sh work/uboot-boot.img               # U-Boot into boot_b
-    tools/flash-userdata.sh work/nura/motorola-lagos.img  # ERASES userdata
+Once, U-Boot goes into `boot_b` through MediaTek's download mode (the stock bootloader's fastboot refuses unsigned images):
 
-After it boots, connect the USB cable and log in:
+    tools/flash-boot.sh work/uboot-boot.img               # U-Boot into boot_b
+
+From then on an image is flashed with plain fastboot. Power on holding **volume up**, so U-Boot stays in fastboot, then:
+
+    fastboot flash userdata motorola-lagos.img            # ERASES userdata
+    fastboot reboot
+
+U-Boot's fastboot writes only `boot_b` and `userdata`; it refuses every other partition. (`tools/flash-userdata.sh` writes the image through download mode instead.)
+
+The first boot shows the Phosh login. After it boots, you can also connect the USB cable and log in:
 
     ssh user@172.16.42.1
 

@@ -37,7 +37,8 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
 
 - `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
 - `fastboot oem run:"reset"` restarts it.
-- No U-Boot command writes the eMMC. This is not a security boundary: `fastboot stage` plus `go` or `booti` runs any code.
+- `fastboot flash userdata <image>` writes Nura (raw or sparse; images larger than the 256 MiB buffer are sent in sparse pieces). `fastboot reboot` restarts it.
+- Only `fastboot flash` and `fastboot erase` write the eMMC, and only `boot_b` and `userdata`; no U-Boot command does. This is not a security boundary: `fastboot stage` plus `go` or `booti` runs any code. (The U-Boot in `work/known-good/` predates this and cannot flash.)
 - Do not use `fastboot reboot bootloader` from U-Boot (expected to fail); for LK fastboot use the key combo.
 
 To write `boot_b` without touching the phone, from U-Boot or Android:
@@ -53,7 +54,7 @@ Both directions were run on this phone: Android booted and matched the backup, t
 
 `flash-userdata.sh` refuses an image that fails `tools/check-image.sh`. It restarts the phone itself from Android or U-Boot's fastboot; from a running Nura, restart it by hand (`ssh user@172.16.42.1`, then `sudo reboot`). After it boots, `tools/check-nura.sh` checks the system over USB.
 
-The build must use a user interface (`ui = console`): with `ui = none` the system runs OpenRC, nothing feeds the watchdog, and the phone resets every 3 minutes. If that happens, hold volume up at the next restart to stay in fastboot.
+The build must use a user interface (`UI=phosh`, the default, or `UI=console`): with `ui = none` the system runs OpenRC, nothing feeds the watchdog, and the phone resets every 3 minutes. If that happens, hold volume up at the next restart to stay in fastboot.
 
 Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) **and then a factory reset**, because `userdata` no longer holds Android's data.
 

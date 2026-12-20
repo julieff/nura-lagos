@@ -42,7 +42,10 @@ for kv in 'arch="aarch64"' 'dtb="mediatek/mt6768-motorola-lagos"' 'generate_extl
     grep -qx "deviceinfo_$kv" $d/deviceinfo || bad "deviceinfo lacks deviceinfo_$kv"
 done
 cmdline=$(tr '\n' ' ' < $d/kernel-cmdline.conf)
-for w in clk_ignore_unused pd_ignore_unused console=tty0 watchdog.handle_boot_enabled=1 watchdog.open_timeout=180; do
+# plymouth.enable=0: plymouthd sometimes crashes on quit and greetd then never
+# shows the greeter.
+for w in clk_ignore_unused pd_ignore_unused console=tty0 watchdog.handle_boot_enabled=1 watchdog.open_timeout=180 \
+         plymouth.enable=0; do
     [[ " $cmdline " == *" $w "* ]] || bad "command line lacks $w"
 done
 [[ " $cmdline" != *" root="* && " $cmdline" != *" panic="* ]] || bad "command line sets root= or panic="
