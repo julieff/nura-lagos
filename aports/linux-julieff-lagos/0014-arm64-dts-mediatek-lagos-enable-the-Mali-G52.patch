@@ -1,0 +1,57 @@
+From ac76c6dc9d4ff46122461ae666bd3d9c816a78f7 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 03:25:18 +0100
+Subject: [PATCH 14/15] arm64: dts: mediatek: lagos: enable the Mali-G52
+
+As merlin: the GPU on vgpu, with vgpu (612.5 to 950 mV, the stock top)
+and vsram_gpu coupled within 100 mV. Panfrost renders with Mesa at the
+speed bin's 823 MHz top and idles at 299 MHz.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dts/mediatek/mt6768-motorola-lagos.dts    | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+index 9459bf0a7..36b0fe79d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dts
+@@ -281,6 +281,22 @@ &mt6358_vdram2_reg {
+ 	regulator-always-on;
+ };
+ 
++&mt6358_vgpu_reg {
++	regulator-min-microvolt = <612500>;
++	regulator-max-microvolt = <950000>;
++
++	regulator-coupled-with = <&mt6358_vsram_gpu_reg>;
++	regulator-coupled-max-spread = <100000>;
++};
++
++&mt6358_vsram_gpu_reg {
++	regulator-min-microvolt = <850000>;
++	regulator-max-microvolt = <1050000>;
++
++	regulator-coupled-with = <&mt6358_vgpu_reg>;
++	regulator-coupled-max-spread = <100000>;
++};
++
+ &mt6358regulator {
+ 	vs1-ldo1-supply = <&mt6358_vs1_reg>;
+ 	vs2-ldo1-supply = <&mt6358_vdram1_reg>;
+@@ -319,6 +335,12 @@ &dsi_out {
+  * The power controller needs the GPU rails named, or it does not start at all,
+  * and the display's power domain with it.
+  */
++/* The stock GPU tops out at 950 mV, as merlin's. */
++&gpu {
++	mali-supply = <&mt6358_vgpu_reg>;
++	status = "okay";
++};
++
+ &mfg_async {
+ 	domain-supply = <&mt6358_vsram_gpu_reg>;
+ };
+-- 
+2.55.0
+

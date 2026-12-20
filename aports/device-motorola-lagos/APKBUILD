@@ -4,7 +4,7 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=0
+pkgrel=1
 url="https://github.com/julieff/nura-lagos"
 license="MIT"
 arch="aarch64"
@@ -15,6 +15,7 @@ depends="
 	motorola-lagos-repo
 "
 makedepends="devicepkg-dev"
+subpackages="$pkgname-nonfree-firmware:nonfree_firmware"
 source="
 	deviceinfo
 	kernel-cmdline.conf
@@ -29,6 +30,12 @@ package() {
 	devicepkg_package $startdir $pkgname
 	install -Dm644 "$srcdir"/watchdog.conf \
 		"$pkgdir"/usr/lib/systemd/system.conf.d/50-motorola-lagos.conf
+}
+
+nonfree_firmware() {
+	pkgdesc="Touchscreen firmware"
+	depends="firmware-motorola-lagos"
+	mkdir "$subpkgdir"
 }
 
 sha512sums="

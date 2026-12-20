@@ -1,0 +1,38 @@
+From 925b9ee879853b9ef69dbf21aa633ac9bab90d56 Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 03:25:18 +0100
+Subject: [PATCH 13/15] Input: novatek-nvt-ts-spi: accept the firmware run
+ states after boot
+
+After boot ready the firmware reports 0xa0 and moves on to 0xa1 and
+later states (up to 0xaf) on its own; the NT36528A did so before the
+first poll on one boot in four and the upload failed with status 0xa1.
+Accept 0xa0 to 0xaf and wait up to 500 ms, as the vendor driver does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/input/touchscreen/novatek-nvt-ts-spi.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts-spi.c b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
+index 78cb456b8..37eb7338f 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts-spi.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
+@@ -300,9 +300,13 @@ static int nvt_ts_spi_upload_firmware(const struct nvt_ts_data *data,
+ 		return ret;
+ 	}
+ 
++	/*
++	 * 0xa0 is init; the firmware may already have moved on to its later
++	 * run states (up to 0xaf) when read, which the vendor driver accepts.
++	 */
+ 	ret = regmap_read_poll_timeout(
+ 		data->regmap, mem_map->event_buffer | NVT_TS_RESET_STATUS_START,
+-		status, status == 0xa0, 10000, 100000);
++		status, status >= 0xa0 && status <= 0xaf, 10000, 500000);
+ 	if (ret) {
+ 		dev_err(dev, "firmware failed to boot, status: 0x%02x\n",
+ 			status);
+-- 
+2.55.0
+

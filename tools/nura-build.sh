@@ -2,6 +2,7 @@
 # Build our packages and a Nura image for the Moto G06. Run it yourself: it calls
 # sudo, and pmbootstrap asks you for the password of the phone's user.
 # Output: work/nura/motorola-lagos.img, work/nura/packages, work/nura/build.log
+# UI=console tools/nura-build.sh builds the console image instead of Phosh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -14,6 +15,10 @@ key=$root/work/keys/nura-lagos.rsa
 pub=$root/aports/motorola-lagos-repo/nura-lagos.rsa.pub
 [ -f $key ] || { echo "no signing key $key: restore your copy of it" >&2; exit 1; }
 cmp -s <(openssl rsa -in $key -pubout 2>/dev/null) $pub || { echo "$key does not match $pub" >&2; exit 1; }
+# Motorola's touch firmware, copied from the phone: never committed.
+fw=$root/work/firmware/csot_novatek_ts_fw.bin
+[ -f $fw ] || { echo "no $fw: copy it from the phone's vendor partition" >&2; exit 1; }
+ui=${UI:-phosh}
 [ -f work/ssh/id_ed25519 ] || { mkdir -p work/ssh; ssh-keygen -q -t ed25519 -N '' -C nura-lagos-test -f work/ssh/id_ed25519; }
 
 out=$root/work/nura
@@ -30,15 +35,16 @@ for a in aports/*/; do
 done
 tools/kernel-source.sh
 cp work/distfiles/linux-*.tar.gz $pmaports/device/testing/linux-julieff-lagos/
+cp $fw $pmaports/device/testing/firmware-motorola-lagos/
 
-# ui "console", not "none": without a UI package pmbootstrap only offers OpenRC.
-# The console UI defaults to systemd, which is what feeds the watchdog.
+# Phosh, or "console", not "none": without a UI package pmbootstrap only
+# offers OpenRC. Both default to systemd, which is what feeds the watchdog.
 cat > $out/pmbootstrap.cfg <<CFG
 [pmbootstrap]
 aports = $pmaports
 work = $pmwork
 device = motorola-lagos
-ui = console
+ui = $ui
 ssh_keys = True
 ssh_key_glob = $root/work/ssh/*.pub
 sudo_timer = True
@@ -59,7 +65,7 @@ trap 'sudo cat $pmwork/log.txt > $out/build.log 2>/dev/null || true; pmb shutdow
 pmb kconfig check linux-julieff-lagos
 # pmbootstrap's cleanup sometimes finds a chroot's /proc still busy and gives up:
 # shut down and try once more. Packages already built are not built again.
-build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; }
+build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos firmware-motorola-lagos motorola-lagos-repo; }
 build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
 # --zap: a root filesystem left over from an earlier run keeps its old init.

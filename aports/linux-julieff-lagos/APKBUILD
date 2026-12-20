@@ -7,7 +7,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=3
+pkgrel=4
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="57216bc21fc5ca27a1331335909f17218b1054a7"
 _flavor="julieff-lagos"
@@ -47,6 +47,12 @@ source="
 	0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
 	0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
 	0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
+	0010-drm-panel-csot-nt36528a-check-the-ID-first-and-take-.patch
+	0011-Input-novatek-nvt-ts-add-the-NT36528A-and-enable-it-.patch
+	0012-drm-panel-csot-nt36528a-run-the-link-at-the-vendor-s.patch
+	0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
+	0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
+	0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
 	$_config
 "
 builddir="$srcdir/linux-$_commit"
@@ -91,5 +97,11 @@ f96a93817069e3921c369e1e6359452ce13a843bc9d692f9c2bfffd6d7db9b0bc3b19bc2fc953a68
 51788cfaa9d590fd6f6eeb5cc33c318ecc908555787ead24f7a990f361d5b102546c007abbf2009364e833972caad0bda57af86d86dad49db6d2c873fd8dd610  0007-power-supply-sgm41542-add-the-SGM41512-and-stop-on-b.patch
 c8f95bc91b5b5e788d77bf34ea42c9d51a5a42b23aa95f3fdd2358fe54097dcd08781e58a7bd49d590b78804281334c660c5cab3f44bd9bebc9cb01cea5d1c2e  0008-arm64-dts-mediatek-lagos-charge-as-an-SGM41512-withi.patch
 d012de92a6e63cabb6d8f7f8a876adb7410f01fb48634d8164571ca533e8b4069b82d156206dc2e9931382bc2e2cda788602f46f03ec47ca7fc1d4db36213851  0009-drm-panel-add-the-CSOT-NT36528A-of-the-Moto-G06-and-.patch
-f8bd25a42fd4db90cb8c8cd7a5aeadac8207fbf2d32b651c78c3643f0ffd168e1faa86f69adcf2d5fa7b1c35d4218388ac13dfe77a233efd0ab6812aba857653  config-julieff-lagos.aarch64
+7e3571fb554086a2cf8adabb5e760db2837865fea2a3730e7eb0c145c2639a219f06da0252baa8022adbd540131bc8a4e767a0ae58e072e21793057452c610c5  0010-drm-panel-csot-nt36528a-check-the-ID-first-and-take-.patch
+475ebea07dc11b8b9e0e6f7e4038cb0c6f8b3fa52ea2a0345420841b99f600c0e03b87b39432975e07b8067abcd4e7fba38640b36672c5f061cd7215eaef5c51  0011-Input-novatek-nvt-ts-add-the-NT36528A-and-enable-it-.patch
+3ec8b28c85c21b25b2fa5a05e6814aefe2a614a3bdbd7ca16bdcb2cbbf63d800d517626a9713fda4e440d001ee0f13838367df55a2faf15e2772d65424f406b1  0012-drm-panel-csot-nt36528a-run-the-link-at-the-vendor-s.patch
+5aa8b42f891d311805b0686e01737d7d12a6da70ab439b7f7c1e17695b741b626090530ae35d8ef8fc2f7cb1813682add34af0379a2be81480248a2edda7c144  0013-Input-novatek-nvt-ts-spi-accept-the-firmware-run-sta.patch
+a8baea622a05078387040794c49eb637f328697cf57dd1f777f653cfcfdde17bd537e6b91fcd824539be34553f6d3b998edf1b44f1195840b257a000fd0fcc2f  0014-arm64-dts-mediatek-lagos-enable-the-Mali-G52.patch
+54a32505f69c0e21e41417ecff2991c7c83ae52ba64fb7942a6478da63911635d2114386a37f0f130ce488becc5ba909319a782035de7b6892ae8efef9a01107  0015-arm64-dts-mediatek-lagos-add-the-board-thermistors-a.patch
+f7cfae72c2ab5819f47420fa0fba0f49e8e1b79e9dcef0850294b7c3fd6ed69a0a381b1e529a815396d7a6e40524038cae186293361f9895bb0a8195617afb65  config-julieff-lagos.aarch64
 "

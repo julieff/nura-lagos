@@ -2,3 +2,5 @@ backup*/
 work/
 tanuki-lagos-v1.1.0/
 .superpowers/
+# Firmware copied from the phone: never committed.
+aports/firmware-motorola-lagos/*.bin

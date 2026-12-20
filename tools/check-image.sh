@@ -34,6 +34,24 @@ done
 append=$(entry append)
 [[ " $append" != *" root="* && " $append" != *" panic="* ]] || bad "append sets root= or panic="
 "$(dirname "$0")/check-kernel-size.sh" "$file_kernel" || fail=1
+# The touch driver is built in: its firmware must be in the initramfs.
+python3 -I - "$file_initrd" <<'PY' || bad "the initramfs lacks the touch firmware"
+import subprocess, sys
+data = open(sys.argv[1], "rb").read()
+tool = {b"\x1f\x8b": "gzip", b"\x28\xb5": "zstd"}.get(data[:2])
+if tool:
+    data = subprocess.run([tool, "-dc"], input=data, capture_output=True).stdout
+names, i = set(), 0
+while (i := data.find(b"070701", i)) >= 0:
+    try:
+        size, nlen = int(data[i + 54:i + 62], 16), int(data[i + 94:i + 102], 16)
+    except ValueError:
+        i += 6
+        continue
+    names.add(data[i + 110:i + 110 + nlen - 1].decode(errors="replace"))
+    i += 6
+sys.exit(not any(n.endswith("lib/firmware/csot_novatek_ts_fw.bin") for n in names))
+PY
 # Without our repository line the phone could never be updated.
 read -r start size < <(sfdisk -J "$img" | python3 -c '
 import json, sys
