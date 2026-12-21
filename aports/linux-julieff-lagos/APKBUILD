@@ -11,7 +11,7 @@ replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
 pkgrel=12
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="5809a128f2db5c2adc6569866c200ead1ecdca00"
+_commit="d01c317402d67016c3f1894b254e93575a34d0b2"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
@@ -94,6 +94,6 @@ package() {
 }
 
 sha512sums="
-7f2e31675d196ffb30c9ff13d4adb48179ddee930f1479a79035164c1e0fb5e2a08e109403a0a7330ce3703e2b38769cf2413c47f800150e28a00e03dcaea3a5  linux-lagos-5809a128f2db5c2adc6569866c200ead1ecdca00.tar.gz
+01ce3eaf952ba02b8b8d01087ea2a720c81d716327fc1a88b05b41d09ad61588d7fc358654e02518346d5b79bfade8974a5fd37c63e0ecb58f94b151a89714f7  linux-lagos-d01c317402d67016c3f1894b254e93575a34d0b2.tar.gz
 24034307cba4775eb35d9cfbf93acfadcb405f1df07960ca0b3b0a78828dea61ce68851c926d2c6c138160074f5a78401f73cbc580362b5d2b6b48af2e453225  config-julieff-lagos.aarch64
 "
