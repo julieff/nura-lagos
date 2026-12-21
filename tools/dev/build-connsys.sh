@@ -11,5 +11,7 @@ tools/in-docker.sh env MOD=${MOD:-common} bash -ec '
     syms=/src/work/build-linux/vmlinux.symvers
     bs=/src/linux-lagos/vendor/mediatek/connectivity/btif/Module.symvers
     [ "$MOD" = btif ] || syms="$syms $bs"   # btif is built first and has no such file yet
+    ko=KO_CODE_PATH=/src/linux-lagos/vendor/mediatek/connectivity/common   # wlan-* find their own path
+    case "$MOD" in wlan*) ko=; syms="$syms /src/linux-lagos/vendor/mediatek/connectivity/common/Module.symvers";; esac
     make -C /src/linux-lagos O=$o M=$([ "$MOD" = selftest ] && echo /src/tools/connsys/btif-selftest || echo /src/linux-lagos/vendor/mediatek/connectivity/$MOD) CONFIG_MTK_BTIF=m \
-        KBUILD_EXTRA_SYMBOLS="$syms" KO_CODE_PATH=/src/linux-lagos/vendor/mediatek/connectivity/common MTK_PLATFORM=mt6768 CONFIG_MTK_COMBO=y "$@" modules' - "$@"
+        KBUILD_EXTRA_SYMBOLS="$syms" $ko MTK_PLATFORM=mt6768 CONFIG_MTK_COMBO=y "$@" modules' - "$@"
