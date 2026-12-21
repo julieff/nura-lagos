@@ -9,9 +9,9 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=14
+pkgrel=15
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="6cac16eaea9c5158ad83260b6c2dad018ef5264e"
+_commit="1cdbc4f20212fdb85c7e1fd8e11b987b86956e45"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
@@ -58,8 +58,8 @@ _vendor_make() { # module directory, make target, extra make arguments...
 	ko="KO_CODE_PATH=$builddir/$_vendor/common"
 	case "$dir" in
 	btif) ;;
-	wlan*)
-		# The Wi-Fi Kbuilds find the common sources themselves.
+	wlan*|bt-*)
+		# The Wi-Fi and Bluetooth Kbuilds find the common sources themselves.
 		ko=
 		syms="$builddir/$_vendor/common/Module.symvers"
 		[ "$dir" = wlan-core-gen4m ] && syms="$syms $builddir/$_vendor/$_wifi_adaptor/Module.symvers"
@@ -73,6 +73,8 @@ _vendor_make() { # module directory, make target, extra make arguments...
 _wifi_adaptor="wlan-adaptor/build/connac1x"
 # The Wi-Fi core takes its name and chip segment from the make line.
 _wifi_core_args="MODULE_NAME=wlan_drv_gen4m_6768 SEGMENT=SP"
+_bt_dir="bt-mt66xx/wmt"
+_bt_args="BT_PLATFORM=connac1x"
 
 prepare() {
 	default_prepare
@@ -90,6 +92,8 @@ build() {
 	# Wi-Fi: the WMT glue (adaptor) first, then the gen4m core.
 	_vendor_make $_wifi_adaptor modules
 	_vendor_make wlan-core-gen4m modules $_wifi_core_args
+	# Bluetooth: bt_drv_connac1x, with /dev/stpbt (see motorola-lagos-connsys).
+	_vendor_make $_bt_dir modules $_bt_args
 }
 
 package() {
@@ -103,8 +107,10 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir/boot/dtbs"
-	for m in btif common $_wifi_adaptor wlan-core-gen4m; do
-		_vendor_make $m modules_install $([ $m = wlan-core-gen4m ] && echo $_wifi_core_args) \
+	for m in btif common $_wifi_adaptor wlan-core-gen4m $_bt_dir; do
+		_vendor_make $m modules_install \
+			$([ $m = wlan-core-gen4m ] && echo $_wifi_core_args) \
+			$([ $m = $_bt_dir ] && echo $_bt_args) \
 			INSTALL_MOD_PATH="$pkgdir"/usr INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra
 	done
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
@@ -114,6 +120,6 @@ package() {
 }
 
 sha512sums="
-05bd6bd69f829379a29efd356d50c6b20e7212cd325bc4fc8391cf1138a8f836645f2a707fca8727674e40e9859a9d6de6efc971f9527b03f39ab20991166118  linux-lagos-6cac16eaea9c5158ad83260b6c2dad018ef5264e.tar.gz
-24034307cba4775eb35d9cfbf93acfadcb405f1df07960ca0b3b0a78828dea61ce68851c926d2c6c138160074f5a78401f73cbc580362b5d2b6b48af2e453225  config-julieff-lagos.aarch64
+11cdc8b1897f39c977128df5d028e06758ac66eb75f6292373f8c96463d4ea6526fd08eea029093c89740542bfc345dfcebdc30e8e48751aa130d88f78de98f0  linux-lagos-1cdbc4f20212fdb85c7e1fd8e11b987b86956e45.tar.gz
+7160aa9e38ba22e67b4c9372e592bcfa50f9588872ab8424dfe578448e5004a26172c7809374df4075ecb99154089d9eb38aaee2533a66ade1f2484198b8ec17  config-julieff-lagos.aarch64
 "
