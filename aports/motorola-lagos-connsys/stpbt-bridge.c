@@ -8,7 +8,9 @@
  * HAL is its only user. Here the packets are forwarded to a virtual HCI device
  * (/dev/vhci), which makes BlueZ see an ordinary controller.
  *
- * Usage: stpbt-bridge [-d /dev/stpbt] [-v]
+ * Usage: stpbt-bridge [-d /dev/stpbt] [-a aa:bb:cc:dd:ee:ff] [-v]
+ * -a sets the controller's Bluetooth address (it has none of its own without
+ * the NVRAM data of Android) with MediaTek's vendor command 0xFC1A.
  * Runs until SIGTERM or SIGINT; closing /dev/stpbt switches the chip's
  * Bluetooth function off.
  */
@@ -37,6 +39,21 @@ static void on_signal(int sig)
 {
 	(void)sig;
 	stop = 1;
+}
+
+/*
+ * The controller says in its extended features (page 2) that it can do
+ * synchronization trains, but answers "unknown command" to Read Sync Train
+ * Parameters, which makes the kernel's controller set-up fail. A phone has no
+ * use for connectionless broadcast, so the features are hidden here.
+ */
+static void fix_features(uint8_t *p, size_t n)
+{
+	/* Command Complete (04 0e len ncmd op-lo op-hi) of Read Local Extended
+	 * Features (0x1004): status, page, max page, 8 bytes of features. */
+	if (n >= 17 && p[0] == HCI_EVENT_PKT && p[1] == 0x0e &&
+	    p[4] == 0x04 && p[5] == 0x10 && p[6] == 0 && p[7] == 2)
+		p[9] &= ~0x05;	/* CSB master, synchronization train */
 }
 
 static void dump(const char *dir, const uint8_t *p, size_t n)
@@ -89,8 +106,43 @@ static int packet_missing(const uint8_t *p, size_t n, size_t *total)
 	return n >= len ? 0 : (int)(len - n);
 }
 
+static int set_bdaddr(int bt, const char *text)
+{
+	unsigned int a[6];
+	uint8_t cmd[10] = { HCI_COMMAND_PKT, 0x1a, 0xfc, 6 }, ev[64];
+	int i, tries;
+
+	if (sscanf(text, "%x:%x:%x:%x:%x:%x", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) != 6) {
+		fprintf(stderr, "bad address '%s'\n", text);
+		return -1;
+	}
+	for (i = 0; i < 6; i++)
+		cmd[4 + i] = a[5 - i];	/* little endian on the wire */
+	dump("tx", cmd, sizeof(cmd));
+	if (write(bt, cmd, sizeof(cmd)) < 0) {
+		perror("write address");
+		return -1;
+	}
+	for (tries = 0; tries < 20; tries++) {
+		struct pollfd p = { .fd = bt, .events = POLLIN };
+		ssize_t n;
+
+		if (poll(&p, 1, 200) <= 0)
+			continue;
+		n = read(bt, ev, sizeof(ev));
+		if (n >= 7 && ev[0] == HCI_EVENT_PKT && ev[1] == 0x0e &&
+		    ev[4] == 0x1a && ev[5] == 0xfc) {
+			dump("rx", ev, n);
+			return ev[6] ? -1 : 0;
+		}
+	}
+	fprintf(stderr, "no answer to the address command\n");
+	return -1;
+}
+
 int main(int argc, char **argv)
 {
+	const char *addr = NULL;
 	const char *dev = "/dev/stpbt";
 	uint8_t acc[4096], buf[2048];
 	size_t acc_len = 0;
@@ -99,9 +151,11 @@ int main(int argc, char **argv)
 	uint8_t info[4];
 	ssize_t n;
 
-	while ((opt = getopt(argc, argv, "d:v")) != -1) {
+	while ((opt = getopt(argc, argv, "d:a:v")) != -1) {
 		if (opt == 'd')
 			dev = optarg;
+		else if (opt == 'a')
+			addr = optarg;
 		else if (opt == 'v')
 			verbose = 1;
 		else
@@ -116,6 +170,8 @@ int main(int argc, char **argv)
 		perror(dev);
 		return 1;
 	}
+	if (addr && set_bdaddr(bt, addr))
+		fprintf(stderr, "could not set the address; carrying on\n");
 	vh = open("/dev/vhci", O_RDWR);
 	if (vh < 0) {
 		perror("/dev/vhci");
@@ -164,6 +220,7 @@ int main(int argc, char **argv)
 				}
 				if (miss > 0)
 					break;
+				fix_features(acc, total);
 				dump("rx", acc, total);
 				if (write(vh, acc, total) < 0)
 					perror("write vhci");

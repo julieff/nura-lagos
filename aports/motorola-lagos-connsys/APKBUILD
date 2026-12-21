@@ -5,7 +5,7 @@
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=motorola-lagos-connsys
 pkgver=1
-pkgrel=2
+pkgrel=3
 pkgdesc="Wi-Fi/Bluetooth chip bring-up for the Motorola Moto G06"
 url="https://github.com/julieff/nura-lagos"
 arch="aarch64"
@@ -14,6 +14,7 @@ options="!check"
 depends="
 	firmware-motorola-lagos
 	iproute2
+	bluez
 	kmod
 	linux-julieff-lagos
 "
@@ -25,22 +26,30 @@ source="
 	connsys-wifi-on
 	lagos-connsys.service
 	lagos-wifi.conf
+	stpbt-bridge.c
+	bt-bridge
+	lagos-bluetooth.service
 "
 
 build() {
 	${CC:-gcc} $CFLAGS $LDFLAGS -o wmtdetect "$srcdir"/wmtdetect.c
 	${CC:-gcc} $CFLAGS $LDFLAGS -pthread -o wmtlaunch "$srcdir"/wmtlaunch.c
+	${CC:-gcc} $CFLAGS $LDFLAGS -o stpbt-bridge "$srcdir"/stpbt-bridge.c
 }
 
 package() {
-	install -Dm755 wmtdetect wmtlaunch -t "$pkgdir"/usr/bin
-	install -Dm755 "$srcdir"/connsys-prepare "$srcdir"/connsys-wifi-on \
+	install -Dm755 wmtdetect wmtlaunch stpbt-bridge -t "$pkgdir"/usr/bin
+	install -Dm755 "$srcdir"/connsys-prepare "$srcdir"/connsys-wifi-on "$srcdir"/bt-bridge \
 		-t "$pkgdir"/usr/libexec/motorola-lagos
 	install -Dm644 "$srcdir"/lagos-wifi.conf \
 		"$pkgdir"/usr/lib/modprobe.d/lagos-wifi.conf
 	install -Dm644 "$srcdir"/lagos-connsys.service \
 		"$pkgdir"/usr/lib/systemd/system/lagos-connsys.service
+	install -Dm644 "$srcdir"/lagos-bluetooth.service \
+		"$pkgdir"/usr/lib/systemd/system/lagos-bluetooth.service
 	mkdir -p "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
+	ln -s ../lagos-bluetooth.service \
+		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/lagos-bluetooth.service
 	ln -s ../lagos-connsys.service \
 		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/lagos-connsys.service
 }
@@ -52,4 +61,7 @@ aab0c0f4028f62341af49c6acd2a06a22998e235e297f0a9ed2534f66f798806ff091e4a36deeffd
 2877abab4a91eefc17086950b69abae26ea80fcd4d0923d4667d49a193fffda8796d61c1a49b1955804b2b305594f39f4275b671047776ce114b9200c661d001  connsys-wifi-on
 237bcd3be7bdc09b3b8751c309056ba5dabeb381d48e54e6acf8447ce00080f3e224e2d067a10e0b985e65d90677f8001c0404febffd5dfd2b1c040d392beae0  lagos-connsys.service
 77b6999ed78022a6290e8da629fbe406c8938d26654136198907694efdefe78fe8ea2f152aff0a4dd9fc30a58b056a2dae706cec68028ec33f578a2101ba3a87  lagos-wifi.conf
+4920080b1cd61d66284d56d584afe361aa74082ab0701a2185a853baf0329530c69a15a3a58c36b0cd6b70adc9577f8675445f405d052d79cdfdc0baf5dcc4d9  stpbt-bridge.c
+da8586f06e2aeea6e6820c97111421e465d9061103f63a5f14eabb2910e575c738cdf294a413747e5c88790282118c797e230a689882024a3e597447b2e728f2  bt-bridge
+d04131db3de835aa255cc355a830e76e06cba3fe7db69dbe02de12053c6fc0c3fc5676cf73a4d2958b76db8c3006763faaf3fe7fb68f37a3b57ba76c093447b4  lagos-bluetooth.service
 "

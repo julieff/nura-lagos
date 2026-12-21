@@ -1,0 +1,14 @@
+[Unit]
+Description=Bluetooth controller of the MT6768 (bridge to BlueZ)
+Requires=lagos-connsys.service
+After=lagos-connsys.service
+Before=bluetooth.service
+
+[Service]
+ExecStartPre=/usr/sbin/modprobe bt_drv_connac1x
+ExecStart=/usr/libexec/motorola-lagos/bt-bridge
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
