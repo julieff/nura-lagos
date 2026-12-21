@@ -19,4 +19,8 @@ if [ -d work/connsys/modules ]; then mkdir -p $root/lib/modules; cp work/connsys
 if [ -d work/connsys/bin ]; then cp work/connsys/bin/* $root/bin/; fi
 # iw, to drive the Wi-Fi test (tools/dev/build-iw.sh).
 if [ -f work/iw-build/iw.aarch64 ]; then install -m755 work/iw-build/iw.aarch64 $root/bin/iw; fi
+# wpa_supplicant and wpa_cli (tools/dev/build-wpa.sh).
+for f in wpa_supplicant wpa_cli; do
+    if [ -f work/wpa-build/$f ]; then install -m755 work/wpa-build/$f $root/bin/$f; fi
+done
 (cd $root && find . | LC_ALL=C sort | busybox cpio -o -H newc -R 0:0 2>/dev/null) | gzip -9n > work/initramfs.cpio.gz
