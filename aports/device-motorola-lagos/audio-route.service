@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep headphone switching working with PulseAudio
+
+[Service]
+ExecStart=/usr/libexec/motorola-lagos/audio-route
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

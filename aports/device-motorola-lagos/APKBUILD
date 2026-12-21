@@ -4,7 +4,7 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=8
+pkgrel=9
 url="https://github.com/julieff/nura-lagos"
 license="MIT"
 arch="aarch64"
@@ -15,6 +15,8 @@ depends="
 	motorola-lagos-repo
 	motorola-lagos-connsys
 	alsa-ucm-conf
+	alsa-utils
+	pulseaudio-utils
 "
 makedepends="devicepkg-dev"
 subpackages="$pkgname-nonfree-firmware:nonfree_firmware"
@@ -24,6 +26,8 @@ source="
 	watchdog.conf
 	clock-floor.sh
 	clock-floor.service
+	audio-route.sh
+	audio-route.service
 	ucm/lagos.conf
 	ucm/init.conf
 	ucm/HiFi.conf
@@ -45,6 +49,15 @@ package() {
 	ln -s ../clock-floor.service \
 		"$pkgdir"/usr/lib/systemd/system/sysinit.target.wants/clock-floor.service
 
+	# Headphone switching (see the script for why it is needed).
+	install -Dm755 "$srcdir"/audio-route.sh \
+		"$pkgdir"/usr/libexec/motorola-lagos/audio-route
+	install -Dm644 "$srcdir"/audio-route.service \
+		"$pkgdir"/usr/lib/systemd/user/audio-route.service
+	mkdir -p "$pkgdir"/usr/lib/systemd/user/default.target.wants
+	ln -s ../audio-route.service \
+		"$pkgdir"/usr/lib/systemd/user/default.target.wants/audio-route.service
+
 	# Audio routing, found by the card's driver name.
 	install -Dm644 "$srcdir"/lagos.conf "$srcdir"/init.conf "$srcdir"/HiFi.conf \
 		-t "$pkgdir"/usr/share/alsa/ucm2/Motorola/lagos
@@ -65,7 +78,9 @@ aedc4459d619c00d4840360a37d0aff4b0dd89d1fabd775ebf3e5825566f936ffa30512f13de1c49
 eaa855e3a94ce5852f208e54b4408b2547883769af9cef5596664910b3c8ba852afcbae4fbec84d5dffd9bb48cdf9f663ba13a5a09dc7393f8547b4318466953  watchdog.conf
 7a8ae43269c47545770f331608c11334c25ace0aefa0e7641b956ad101129e93e2132add4505ad8c594c47dfd8015e43171d1f2cd3843bef7ae2252bb035dde7  clock-floor.sh
 15148373c0249541b57b8e9ee399ce6c03d1e8ff0f6409d86920eb7ea456b619502cb5732d52e3538580ea303989b39aa76ef3d1294b3845b109be130ca0ff3f  clock-floor.service
+d499cb03ec4b805ebfab7b5bd2b61e98a599e46269ff9f654a0029d5af47d6896fcc39fd138e7d00ee4ec21c7459fa4321aa41ac8ce73476e3f3b5f024a597c4  audio-route.sh
+411a62d2073927c3ded6102a8f80891098957369307e07395d64af308621a69fe696fd375ab69f021919e5d1f773a5c86ee23f0097f28e1a197aa8a7fadb1c7c  audio-route.service
 3c38bc87e9dacf730ba92ccd921fac4db48f170c34571abf3f8295eb07d050f4ca1c171bb68683fe0b655e838dae34dba9f6b1a5e17f1fcee7a0e866bfb9b612  lagos.conf
 7afdf7e3057c48c69a2dc9551e7d4b68e516aa9566246995f2edf5aef1add532921b1bfbb4d44ba3386db898e894c4e2887238990aa7da97dea321342aca81b1  init.conf
-f5a6f88fbdc8f570ee7e522f5c5e5fe2c45fb9195544373bd388baa36c45c29d8b4045b51de2e5652c1056ac955115242c633d13525d51258d315aa8fdb4e54b  HiFi.conf
+dd3c4306b16921c66a6c04a6fab258026bbca1ca8a23ad68ebc0ea57ec401e6c652649bf04c20d270540836294448d59b4dfa488ea9135a3c881da6723816286  HiFi.conf
 "
