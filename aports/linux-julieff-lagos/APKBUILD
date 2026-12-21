@@ -52,14 +52,16 @@ _vendor_make() { # module directory, make target, extra make arguments...
 	shift 2
 	# wmt_drv needs the symbols of btif_drv, which is built first. The Wi-Fi
 	# modules need those of common and, for the core, of the adaptor too.
-	syms="$builddir/Module.symvers"
+	# (An M= build already reads the kernel's own Module.symvers; listing it
+	# again makes modpost report every symbol as exported twice.)
+	syms=
 	ko="KO_CODE_PATH=$builddir/$_vendor/common"
 	case "$dir" in
 	btif) ;;
 	wlan*)
 		# The Wi-Fi Kbuilds find the common sources themselves.
 		ko=
-		syms="$syms $builddir/$_vendor/common/Module.symvers"
+		syms="$builddir/$_vendor/common/Module.symvers"
 		[ "$dir" = wlan-core-gen4m ] && syms="$syms $builddir/$_vendor/$_wifi_adaptor/Module.symvers"
 		;;
 	*) syms="$syms $builddir/$_vendor/btif/Module.symvers" ;;
