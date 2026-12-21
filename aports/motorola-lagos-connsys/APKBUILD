@@ -5,7 +5,7 @@
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=motorola-lagos-connsys
 pkgver=1
-pkgrel=0
+pkgrel=1
 pkgdesc="Wi-Fi/Bluetooth chip bring-up for the Motorola Moto G06"
 url="https://github.com/julieff/nura-lagos"
 arch="aarch64"
@@ -23,6 +23,7 @@ source="
 	connsys-prepare
 	connsys-wifi-on
 	lagos-connsys.service
+	lagos-wifi.conf
 "
 
 build() {
@@ -34,6 +35,8 @@ package() {
 	install -Dm755 wmtdetect wmtlaunch -t "$pkgdir"/usr/bin
 	install -Dm755 "$srcdir"/connsys-prepare "$srcdir"/connsys-wifi-on \
 		-t "$pkgdir"/usr/libexec/motorola-lagos
+	install -Dm644 "$srcdir"/lagos-wifi.conf \
+		"$pkgdir"/usr/lib/modprobe.d/lagos-wifi.conf
 	install -Dm644 "$srcdir"/lagos-connsys.service \
 		"$pkgdir"/usr/lib/systemd/system/lagos-connsys.service
 	mkdir -p "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
@@ -47,4 +50,5 @@ aab0c0f4028f62341af49c6acd2a06a22998e235e297f0a9ed2534f66f798806ff091e4a36deeffd
 781f3fd6da84d9fa5b011a6dac3db3d557d1e7b86817a78a46ae49d765b03d9176b804cc6a7b81ccb67582803ffa25b590ac978ec13293e5930f4eaf00c3fe00  connsys-prepare
 ceb4ed0bb83e79960c37d2f6230dc79fd75f9230a9ade90ac2453ed716dac405369acaec18e6696bbfb0992a8f0e129ca620e4f5394e3ed6eadaf33d32911f47  connsys-wifi-on
 237bcd3be7bdc09b3b8751c309056ba5dabeb381d48e54e6acf8447ce00080f3e224e2d067a10e0b985e65d90677f8001c0404febffd5dfd2b1c040d392beae0  lagos-connsys.service
+77b6999ed78022a6290e8da629fbe406c8938d26654136198907694efdefe78fe8ea2f152aff0a4dd9fc30a58b056a2dae706cec68028ec33f578a2101ba3a87  lagos-wifi.conf
 "

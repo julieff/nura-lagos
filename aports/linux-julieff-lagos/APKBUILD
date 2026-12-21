@@ -9,9 +9,9 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=13
+pkgrel=14
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="4683dd6dcd740ef5c71bec770c2358e8af6f8f0d"
+_commit="6cac16eaea9c5158ad83260b6c2dad018ef5264e"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
@@ -114,6 +114,6 @@ package() {
 }
 
 sha512sums="
-88999725013a524ec214249551248d4d2c77b607e1d6738123953e83f9676070e68c82fd62c7f4ab83210556c29d160eb8d3cdf9a2c33ffd49fe38eb5ee5f2ca  linux-lagos-4683dd6dcd740ef5c71bec770c2358e8af6f8f0d.tar.gz
+05bd6bd69f829379a29efd356d50c6b20e7212cd325bc4fc8391cf1138a8f836645f2a707fca8727674e40e9859a9d6de6efc971f9527b03f39ab20991166118  linux-lagos-6cac16eaea9c5158ad83260b6c2dad018ef5264e.tar.gz
 24034307cba4775eb35d9cfbf93acfadcb405f1df07960ca0b3b0a78828dea61ce68851c926d2c6c138160074f5a78401f73cbc580362b5d2b6b48af2e453225  config-julieff-lagos.aarch64
 "
