@@ -95,7 +95,7 @@ An installed phone already knows this package repository. Once it is published, 
 | `linux/` | Kernel configuration fragments |
 | `tools/` | Backup, build and flash scripts |
 | `tools/dev/` | For working on the port: test kernels from RAM, hardware and package checks |
-| `docs/` | Recovery notes, design and plans |
+| `docs/` | Recovery notes, [power and clocks](docs/power-and-clocks.md), design and plans |
 
 ## Licence
 
