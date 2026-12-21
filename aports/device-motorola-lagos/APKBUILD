@@ -4,7 +4,7 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=10
+pkgrel=11
 url="https://github.com/julieff/nura-lagos"
 license="MIT"
 arch="aarch64"
@@ -82,5 +82,5 @@ d499cb03ec4b805ebfab7b5bd2b61e98a599e46269ff9f654a0029d5af47d6896fcc39fd138e7d00
 411a62d2073927c3ded6102a8f80891098957369307e07395d64af308621a69fe696fd375ab69f021919e5d1f773a5c86ee23f0097f28e1a197aa8a7fadb1c7c  audio-route.service
 3c38bc87e9dacf730ba92ccd921fac4db48f170c34571abf3f8295eb07d050f4ca1c171bb68683fe0b655e838dae34dba9f6b1a5e17f1fcee7a0e866bfb9b612  lagos.conf
 7afdf7e3057c48c69a2dc9551e7d4b68e516aa9566246995f2edf5aef1add532921b1bfbb4d44ba3386db898e894c4e2887238990aa7da97dea321342aca81b1  init.conf
-dae53e1f5b43f053881f50e49ce00323c39006d6f581047675ead532307a7ab3ef480382ea969f4bed896dc5fe8c11faa30c4dd7a3f8c5b4233bc349490a88ab  HiFi.conf
+d2493c39daa18e1fda05e7d241c09ec77c55c98f5a2c1d158f5aec01fe029f9db8a82e9ceb457f0a8b9902e9f9f931db3e2db9bb90bfa184ffe25c98397b2478  HiFi.conf
 "
