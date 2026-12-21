@@ -1,1 +1,0 @@
-savedcmd_spm_probe.ko := aarch64-linux-gnu-ld -r -EL  -maarch64elf --compress-debug-sections=zstd -z noexecstack --no-warn-rwx-segments --build-id=sha1 --force-group-allocation  -T /src/work/build-linux/scripts/module.lds -o spm_probe.ko spm_probe.o spm_probe.mod.o .module-common.o

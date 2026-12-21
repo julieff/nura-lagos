@@ -1,1 +1,3 @@
 obj-m := spm_probe.o spm_sleep_test.o
+obj-m += clk_keep2.o
+clk_keep2-y := clk_keep_main.o
