@@ -61,7 +61,7 @@ trap 'sudo cat $pmwork/log.txt > $out/build.log 2>/dev/null || true; pmb shutdow
 pmb kconfig check linux-julieff-lagos
 # pmbootstrap's cleanup sometimes finds a chroot's /proc still busy and gives up:
 # shut down and try once more. Packages already built are not built again.
-build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos firmware-motorola-lagos motorola-lagos-repo; }
+build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos firmware-motorola-lagos motorola-lagos-repo motorola-lagos-connsys; }
 build || { sleep 10; pmb shutdown || true; build; }
 # Our repository may not be published yet: apk must not stop over that.
 # --zap: a root filesystem left over from an earlier run keeps its old init.

@@ -9,7 +9,7 @@ pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=12
+pkgrel=13
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
 _commit="4683dd6dcd740ef5c71bec770c2358e8af6f8f0d"
 _flavor="julieff-lagos"
@@ -47,15 +47,30 @@ builddir="$srcdir/linux-lagos-$_commit"
 # MediaTek's connectivity drivers, built against this kernel's headers.
 # Each is an out-of-tree module directory inside linux-lagos.
 _vendor="vendor/mediatek/connectivity"
-_vendor_make() { # module directory, make target
-	# wmt_drv needs the symbols of btif_drv, which is built first.
-	local syms="$builddir/Module.symvers"
-	[ "$1" = btif ] || syms="$syms $builddir/$_vendor/btif/Module.symvers"
-	make ARCH="$_carch" LLVM=1 M="$_vendor/$1" "$2" \
+_vendor_make() { # module directory, make target, extra make arguments...
+	local dir="$1" target="$2" syms ko
+	shift 2
+	# wmt_drv needs the symbols of btif_drv, which is built first. The Wi-Fi
+	# modules need those of common and, for the core, of the adaptor too.
+	syms="$builddir/Module.symvers"
+	ko="KO_CODE_PATH=$builddir/$_vendor/common"
+	case "$dir" in
+	btif) ;;
+	wlan*)
+		# The Wi-Fi Kbuilds find the common sources themselves.
+		ko=
+		syms="$syms $builddir/$_vendor/common/Module.symvers"
+		[ "$dir" = wlan-core-gen4m ] && syms="$syms $builddir/$_vendor/$_wifi_adaptor/Module.symvers"
+		;;
+	*) syms="$syms $builddir/$_vendor/btif/Module.symvers" ;;
+	esac
+	make ARCH="$_carch" LLVM=1 M="$_vendor/$dir" "$target" \
 		CONFIG_MTK_BTIF=m CONFIG_MTK_COMBO=y MTK_PLATFORM=mt6768 \
-		KO_CODE_PATH="$builddir/$_vendor/common" \
-		KBUILD_EXTRA_SYMBOLS="$syms"
+		$ko KBUILD_EXTRA_SYMBOLS="$syms" "$@"
 }
+_wifi_adaptor="wlan-adaptor/build/connac1x"
+# The Wi-Fi core takes its name and chip segment from the make line.
+_wifi_core_args="MODULE_NAME=wlan_drv_gen4m_6768 SEGMENT=SP"
 
 prepare() {
 	default_prepare
@@ -70,6 +85,9 @@ build() {
 	# btif first: wmt_drv links against its symbols.
 	_vendor_make btif modules
 	_vendor_make common modules
+	# Wi-Fi: the WMT glue (adaptor) first, then the gen4m core.
+	_vendor_make $_wifi_adaptor modules
+	_vendor_make wlan-core-gen4m modules $_wifi_core_args
 }
 
 package() {
@@ -83,8 +101,8 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir/boot/dtbs"
-	for m in btif common; do
-		_vendor_make $m modules_install \
+	for m in btif common $_wifi_adaptor wlan-core-gen4m; do
+		_vendor_make $m modules_install $([ $m = wlan-core-gen4m ] && echo $_wifi_core_args) \
 			INSTALL_MOD_PATH="$pkgdir"/usr INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra
 	done
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source

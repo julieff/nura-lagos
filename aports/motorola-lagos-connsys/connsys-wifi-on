@@ -1,0 +1,11 @@
+#!/bin/sh
+# Load the Wi-Fi drivers and switch Wi-Fi on, once wmtlaunch has the chip up.
+set -e
+modprobe wmt_chrdev_wifi
+modprobe wlan_drv_gen4m_6768
+i=0
+while [ ! -c /dev/wmtWifi ] && [ $i -lt 50 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+echo 1 > /dev/wmtWifi

@@ -1,0 +1,50 @@
+# User-space half of the Wi-Fi/Bluetooth block: the two helpers that replace
+# MediaTek's Android wmt_loader and wmt_launcher, and the service that powers
+# the chip on at boot. The drivers are in linux-julieff-lagos, the firmware in
+# firmware-motorola-lagos.
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=motorola-lagos-connsys
+pkgver=1
+pkgrel=0
+pkgdesc="Wi-Fi/Bluetooth chip bring-up for the Motorola Moto G06"
+url="https://github.com/julieff/nura-lagos"
+arch="aarch64"
+license="MIT"
+options="!check"
+depends="
+	firmware-motorola-lagos
+	kmod
+	linux-julieff-lagos
+"
+makedepends="linux-headers"
+source="
+	wmtdetect.c
+	wmtlaunch.c
+	connsys-prepare
+	connsys-wifi-on
+	lagos-connsys.service
+"
+
+build() {
+	${CC:-gcc} $CFLAGS $LDFLAGS -o wmtdetect "$srcdir"/wmtdetect.c
+	${CC:-gcc} $CFLAGS $LDFLAGS -pthread -o wmtlaunch "$srcdir"/wmtlaunch.c
+}
+
+package() {
+	install -Dm755 wmtdetect wmtlaunch -t "$pkgdir"/usr/bin
+	install -Dm755 "$srcdir"/connsys-prepare "$srcdir"/connsys-wifi-on \
+		-t "$pkgdir"/usr/libexec/motorola-lagos
+	install -Dm644 "$srcdir"/lagos-connsys.service \
+		"$pkgdir"/usr/lib/systemd/system/lagos-connsys.service
+	mkdir -p "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
+	ln -s ../lagos-connsys.service \
+		"$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/lagos-connsys.service
+}
+
+sha512sums="
+aab0c0f4028f62341af49c6acd2a06a22998e235e297f0a9ed2534f66f798806ff091e4a36deeffd5f94018c621fd5557be0328206850709cace2536bea39252  wmtdetect.c
+467e4454f016afb9b9c9ddbab23251fd5b8b7c5fd03e40bbb57d2ee108cdbc244c2984e3d4f40d2f41f677cd9746672285707a6f4e5bc22ad33206111c656539  wmtlaunch.c
+781f3fd6da84d9fa5b011a6dac3db3d557d1e7b86817a78a46ae49d765b03d9176b804cc6a7b81ccb67582803ffa25b590ac978ec13293e5930f4eaf00c3fe00  connsys-prepare
+ceb4ed0bb83e79960c37d2f6230dc79fd75f9230a9ade90ac2453ed716dac405369acaec18e6696bbfb0992a8f0e129ca620e4f5394e3ed6eadaf33d32911f47  connsys-wifi-on
+237bcd3be7bdc09b3b8751c309056ba5dabeb381d48e54e6acf8447ce00080f3e224e2d067a10e0b985e65d90677f8001c0404febffd5dfd2b1c040d392beae0  lagos-connsys.service
+"

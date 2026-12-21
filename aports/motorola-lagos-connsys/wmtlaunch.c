@@ -13,7 +13,9 @@
  *   Sets the transport (BTIF), answers driver requests, powers the chip on
  *   (function "loopback", the lightest one), prints the chip info, holds for
  *   hold-seconds (default 5) and powers it off again.  -n skips the power-on
- *   (only serve requests).
+ *   (only serve requests).  A negative hold-seconds keeps the chip on until
+ *   SIGTERM or SIGINT, and tells systemd (NOTIFY_SOCKET) when it is on: this
+ *   is how the lagos-connsys service runs it.
  *
  * The header layout and the address encoding were taken from the stock
  * launcher: at file offset 0x18 sits {seq/count byte, addr[1..3]} followed by
@@ -24,11 +26,15 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #define WMT_IOC_MAGIC 0xa0
@@ -57,6 +63,34 @@ struct rom_patch_info {		/* struct wmt_rom_patch_info */
 static const char *fwdir = "/lib/firmware";
 static int fd = -1;
 static volatile int power_done;
+static volatile sig_atomic_t stop_requested;
+
+static void on_signal(int sig)
+{
+	(void)sig;
+	stop_requested = 1;
+}
+
+/* Tell systemd the chip is on (sd_notify "READY=1", without libsystemd). */
+static void notify_ready(void)
+{
+	const char *path = getenv("NOTIFY_SOCKET");
+	struct sockaddr_un sa = { .sun_family = AF_UNIX };
+	int s;
+
+	if (!path || !*path || strlen(path) >= sizeof(sa.sun_path))
+		return;
+	strcpy(sa.sun_path, path);
+	if (path[0] == '@')
+		sa.sun_path[0] = 0;
+	s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	if (s < 0)
+		return;
+	if (sendto(s, "READY=1", 7, 0, (struct sockaddr *)&sa,
+		   offsetof(struct sockaddr_un, sun_path) + strlen(path)) < 0)
+		perror("notify systemd");
+	close(s);
+}
 
 /* find the first file in fwdir that starts with prefix */
 static int find_fw(const char *prefix, char *out, size_t len)
@@ -185,7 +219,13 @@ static void *power_thread(void *arg)
 			r = ioctl(fd, IOCTL_GET_CHIP_INFO, i);
 			fprintf(stderr, "chip info %s = 0x%x\n", n[i], r);
 		}
-		sleep(hold);
+		if (hold < 0) {
+			notify_ready();
+			while (!stop_requested)
+				sleep(1);
+		} else {
+			sleep(hold);
+		}
 		r = ioctl(fd, IOCTL_LPBK_POWER_CTRL, 3);
 		fprintf(stderr, "POWER OFF -> %d\n", r);
 	}
@@ -208,6 +248,9 @@ int main(int argc, char **argv)
 		else
 			return 2;
 	}
+
+	signal(SIGTERM, on_signal);
+	signal(SIGINT, on_signal);
 
 	fd = open("/dev/stpwmt", O_RDWR);
 	if (fd < 0) {
