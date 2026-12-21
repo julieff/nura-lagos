@@ -1,0 +1,1 @@
+savedcmd_spm_probe.mod.o := aarch64-linux-gnu-gcc -D__KERNEL__ -DARM64_S390_COMMON=1 -mlittle-endian -DCC_USING_PATCHABLE_FUNCTION_ENTRY -DKASAN_SHADOW_SCALE_SHIFT= -fno-PIE -mabi=lp64 -fno-asynchronous-unwind-tables -fno-unwind-tables -DKASAN_SHADOW_SCALE_SHIFT= -g -gdwarf-5 -gz=zstd  -DMODULE  -c -o spm_probe.mod.o spm_probe.mod.S

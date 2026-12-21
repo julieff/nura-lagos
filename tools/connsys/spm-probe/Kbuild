@@ -1,1 +1,1 @@
-obj-m := spm_probe.o
+obj-m := spm_probe.o spm_sleep_test.o
