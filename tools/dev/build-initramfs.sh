@@ -17,4 +17,6 @@ if [ -d work/connsys/ven/vendor/firmware ]; then mkdir -p $root/lib/firmware; cp
 if [ -d work/connsys/modules ]; then mkdir -p $root/lib/modules; cp work/connsys/modules/*.ko $root/lib/modules/; fi
 # Helper programs for the connectivity bring-up (tools/connsys, built into work/connsys/bin).
 if [ -d work/connsys/bin ]; then cp work/connsys/bin/* $root/bin/; fi
+# iw, to drive the Wi-Fi test (tools/dev/build-iw.sh).
+if [ -f work/iw-build/iw.aarch64 ]; then install -m755 work/iw-build/iw.aarch64 $root/bin/iw; fi
 (cd $root && find . | LC_ALL=C sort | busybox cpio -o -H newc -R 0:0 2>/dev/null) | gzip -9n > work/initramfs.cpio.gz
