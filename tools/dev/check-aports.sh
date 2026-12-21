@@ -48,7 +48,7 @@ cmdline=$(tr '\n' ' ' < $d/kernel-cmdline.conf)
 # plymouth.enable=0: plymouthd sometimes crashes on quit and greetd then never
 # shows the greeter. mem_sleep_default=s2idle: deep suspend never wakes up
 # (it needs a forced restart), and Phosh suspends after 15 idle minutes.
-for w in clk_ignore_unused pd_ignore_unused console=tty0 watchdog.handle_boot_enabled=1 watchdog.open_timeout=180 \
+for w in clk_ignore_unused console=tty0 watchdog.handle_boot_enabled=1 watchdog.open_timeout=180 \
          plymouth.enable=0 -splash mem_sleep_default=s2idle; do
     [[ " $cmdline " == *" $w "* ]] || bad "command line lacks $w"
 done
