@@ -2,7 +2,8 @@
 # Assert that the initramfs can start on the phone and leaves the eMMC alone.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-img=work/initramfs.cpio.gz
+. tools/dev/variant.sh
+img=$initramfs
 [ -f $img ] || { echo "no $img" >&2; exit 1; }
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 fail=0
@@ -26,5 +27,12 @@ deadman "$1"' sh "$1" 2>/dev/null || true
 touch "$t/present"
 [ -n "$fn" ] && [ -z "$(deadman "$t/present")" ] || bad "resets although the host made contact"
 grep -q '^deadman /tmp/stay &' "$t/init" || bad "/init does not start the dead-man timer"
+if [ "${CONNSYS:-vendor}" = mainline ]; then
+    [ -z "$(find "$t" -name '*.ko')" ] || bad "MediaTek's modules are in the image"
+    [ ! -e "$t/bin/wmtlaunch" ] || bad "a chip start-up helper is in the image"
+    for f in soc1_0_patch_mcu_1a_1_hdr soc1_0_ram_bt_1a_1_hdr soc1_0_ram_mcu_1a_1_hdr soc1_0_ram_wifi_1a_1_hdr WIFI_RAM_CODE_soc1_0_1a_1; do
+        [ -s "$t/lib/firmware/mediatek/mt6768/$f.bin" ] || bad "no firmware $f"
+    done
+fi
 [ $fail = 0 ] && echo "PASS: initramfs"
 exit $fail

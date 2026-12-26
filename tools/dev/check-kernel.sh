@@ -2,7 +2,8 @@
 # Assert that the built kernel can do what a first boot on lagos needs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-b=work/build-linux
+. tools/dev/variant.sh
+b=$build
 img=$b/arch/arm64/boot/Image
 dtb=$b/arch/arm64/boot/dts/mediatek/mt6768-motorola-lagos.dtb
 [ -f $img ] && [ -f $img.gz ] && [ -f $b/.config ] && [ -f $dtb ] || { echo "no kernel build in $b" >&2; exit 1; }
@@ -44,6 +45,15 @@ t=/soc/i2c@1100d000/typec@24
 want "awinic,aw35615 fcs,fusb302" $dtb $t compatible
 want dual $dtb $t/connector data-role
 want dual $dtb $t/connector power-role
+# Either MediaTek's modules own the connectivity chip or our driver does, never both.
+if [ "${CONNSYS:-vendor}" = mainline ]; then
+    want "mediatek,mt6768-btif mediatek,mtk-btif" $dtb /soc/serial@1100c000 compatible
+    want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
+    want okay $dtb /soc/serial@1100c000 status
+    grep -qx CONFIG_MTK_CONSYS=y $b/.config || bad "CONFIG_MTK_CONSYS is not set"
+else
+    want mediatek,btif $dtb /soc/serial@1100c000 compatible
+fi
 # What the port puts out: 5 V, 1.2 A, as stock.
 v=/soc/i2c@11004000/charger@1a/regulators/otg-vbus
 want 5000000 $dtb $v regulator-max-microvolt
