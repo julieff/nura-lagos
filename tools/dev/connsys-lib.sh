@@ -17,6 +17,8 @@ off() { p "echo wifi > $d/func-off; echo bt > $d/func-off; echo N > $d/mute; tru
 starts() { sed -n 's/^starts: //p' <<<"$1"; }
 # The Bluetooth driver starts the chip for a moment when it finds it.
 settle() { p "i=0; while [ \$i -lt 15 ] && ! grep -q 'state: off' $d/state; do sleep 1; i=\$((i+1)); done" >/dev/null; }
+# The Wi-Fi driver keeps the chip on while it is bound.
+p 'w=/sys/bus/platform/drivers/mt6768-wmac; [ ! -e $w/18000000.wifi ] || echo 18000000.wifi > $w/unbind' >/dev/null
 off
 settle
 has "$(state)" 'state: off' "before the test"

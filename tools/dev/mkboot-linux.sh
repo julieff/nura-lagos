@@ -8,6 +8,7 @@ tools/dev/build-initramfs.sh
 tools/dev/check-initramfs.sh
 # CMDLINE overrides it for experiments, e.g. without clk_ignore_unused.
 cmdline="${CMDLINE:-clk_ignore_unused console=tty0}"
+[ "${CONNSYS:-vendor}" != mainline ] || cmdline+=" cfg80211.ieee80211_regdom=SK"
 # A root= would point the kernel at one of the phone's own partitions.
 [[ " $cmdline" != *" root="* ]] || { echo "command line must not set root=" >&2; exit 1; }
 b=$build/arch/arm64/boot
