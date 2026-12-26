@@ -34,7 +34,20 @@ want 1640 $dtb $f height
 want 2944 $dtb $f stride
 want a8r8g8b8 $dtb $f format
 want okay $dtb /soc/mmc@11230000 status
-want peripheral $dtb /soc/usb@11200000 dr_mode
+# The USB-C controller picks the role. Without it the port never becomes a
+# device, and the shell over USB is gone.
+want otg $dtb /soc/usb@11200000 dr_mode
+for o in USB_MUSB_DUAL_ROLE=y TYPEC_TCPM=y TYPEC_FUSB302=y USB_ROLE_SWITCH=y; do
+    grep -qx "CONFIG_$o" $b/.config || bad "CONFIG_$o is not set"
+done
+t=/soc/i2c@1100d000/typec@24
+want "awinic,aw35615 fcs,fusb302" $dtb $t compatible
+want dual $dtb $t/connector data-role
+want dual $dtb $t/connector power-role
+# What the port puts out: 5 V, 1.2 A, as stock.
+v=/soc/i2c@11004000/charger@1a/regulators/otg-vbus
+want 5000000 $dtb $v regulator-max-microvolt
+want 1200000 $dtb $v regulator-max-microamp
 
 # U-Boot unpacks the kernel into a 64 MiB buffer.
 size=$(od -An -tu8 -j16 -N8 $img | tr -d ' ')

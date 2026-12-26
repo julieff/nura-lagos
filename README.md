@@ -12,15 +12,18 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 
 | Works | Does not work yet |
 |---|---|
-| Boot from internal storage | Wi-Fi, Bluetooth, mobile network |
-| Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera, audio |
+| Boot from internal storage | Mobile network, calls |
+| Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera, flashlight |
 | Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
-| Touch | Boot splash (Plymouth is switched off) |
-| Vibration, suspend to idle (wakes by power key or alarm) | |
+| Touch | Rotation and proximity sensors |
+| Vibration, suspend to idle (wakes by power key or alarm) | Boot splash (Plymouth is switched off) |
 | microSD card (up to UHS SDR104; FAT and exFAT) | |
 | Charging (within 0 to 45 C) and battery status | |
 | CPU speed scaling, idle states and temperature limits | |
 | SSH over USB, systemd, hardware watchdog | |
+| Wi-Fi, Bluetooth (with audio) | |
+| Loudspeaker, headphones | |
+| USB devices plugged into the phone (USB 2.0; a USB stick was tested, from a RAM test kernel) | |
 
 Updating an installed phone with `apk` is set up but **not tested yet**: the package repository has not been published.
 
