@@ -1,6 +1,6 @@
 # Mainline-style Wi-Fi and Bluetooth for lagos
 
-Status: approach and stages approved 2026-12-26. Stages 1 and 1b are done; the rest is not built yet.
+Status: approach and stages approved 2026-12-26. Stages 1, 1b and 2 are done; stage 3 is planned, stage 4 is not.
 
 ## Intent
 
@@ -121,7 +121,9 @@ is configuration, not chip start-up. SK stays a cfg80211 regulatory setting.
   - The chip id register reads 0x6632, revision 0x8a00, not 0x6768. Set the id from the
     device tree match.
   - The `wifi` node covers registers the chip driver has claimed (0x18002000), so it cannot
-    claim the whole range. Split the range in the device tree.
+    claim the whole range. Splitting it does not work: the Wi-Fi driver also needs
+    0x180c1140, in another range the chip driver uses. The chip driver must share its
+    registers instead of claiming them.
   - The firmware's DMA reached ordinary memory in both directions. Motorola keeps all
     buffers in the reserved region; heavy traffic is untested without it.
   - The PCIe remap register and the PHY block at 0x10000 are still unverified.
