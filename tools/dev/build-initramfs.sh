@@ -12,9 +12,10 @@ install -m 755 initramfs/init $root/init
 # Firmware pulled from this phone (work/firmware, never committed).
 if [ -d work/firmware ]; then mkdir -p $root/lib/firmware; cp work/firmware/* $root/lib/firmware/; fi
 if [ "${CONNSYS:-vendor}" = mainline ]; then
-    # Our driver boots the chip by itself: firmware only, no modules, no helpers.
+    # Our driver boots the chip by itself: firmware and test programs only.
     mkdir -p $root/lib/firmware/mediatek/mt6768
     cp aports/firmware-motorola-lagos/{soc1_0_*_hdr,WIFI_RAM_CODE_soc1_0_1a_1}.bin $root/lib/firmware/mediatek/mt6768/
+    cp work/connsys/test-bin/* $root/bin/	# tools/dev/build-connsys-helpers.sh
 else
 # Connectivity firmware unpacked from this phone's vendor image (work/connsys/ven, never committed).
 if [ -d work/connsys/ven/vendor/firmware ]; then mkdir -p $root/lib/firmware; cp work/connsys/ven/vendor/firmware/* $root/lib/firmware/; fi

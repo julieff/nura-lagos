@@ -129,6 +129,30 @@ is configuration, not chip start-up. SK stays a cfg80211 regulatory setting.
   add DMA to the port.
 - **Regressions in sleep.** Compare suspend results with the current stack.
 
+## Stage 2 results (2026-12-26)
+
+Bluetooth works through the kernel's own driver (`btmtkconsys`), in the test image and in
+the installed Nura with this kernel booted from RAM. Phone tests on kernel `bf5b8f6869d4`,
+Nura on `21bb74eb9f3e`, one fix earlier.
+
+- `tools/dev/check-bluetooth.sh` passes: address, scan, ten times off and on, chip failure,
+  silent chip, unbinding during a transfer, 5 s and 3 minutes asleep without a chip restart.
+- Loopback: 6.6 Mbit/s in both directions at once, nothing lost or damaged, also while
+  Wi-Fi is switched on and off. The port lost no byte. **DMA is not needed.**
+- In Nura: headphones paired with the old stack reconnected with the same address and keys.
+  Two minutes of audio (SBC XQ, 552 kbit/s) without a gap; no overrun, no resend; about 280
+  serial interrupts per second. They came back after a minute asleep.
+- Idle Bluetooth costs about 6 mA more than Bluetooth off (three pairs of 22 s, uncertain by
+  several mA). **No sleep command for now.** Compare with Motorola's stack in stage 4.
+- Not tested: pairing a new device; longer listening; reconnecting after switching Bluetooth
+  off and on, compared with the old stack (here it needed a tap).
+
+**Stage 4 must settle:** if the chip does not start when the driver first finds it, or right
+after the address is set, the Bluetooth core never offers `hci0` again until the driver is
+bound anew. A driver built into the kernel looks for the firmware before the root filesystem
+is there, so build it as a module or put the firmware into the initramfs, and let the address
+service bind the driver again if no controller appears. The test images hide this.
+
 ## Left to the builder
 
 File split, names, binding details, STP window and timeouts, and how firmware crashes are

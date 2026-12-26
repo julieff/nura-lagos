@@ -46,7 +46,7 @@ want "awinic,aw35615 fcs,fusb302" $dtb $t compatible
 want dual $dtb $t/connector data-role
 want dual $dtb $t/connector power-role
 # Either MediaTek's modules own the connectivity chip or our driver does, never both.
-if [ "${CONNSYS:-vendor}" = mainline ]; then
+if [ "${CONNSYS:-vendor}" != vendor ]; then
     want "mediatek,mt6768-btif mediatek,mtk-btif" $dtb /soc/serial@1100c000 compatible
     want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
     want okay $dtb /soc/serial@1100c000 status

@@ -33,6 +33,9 @@ if [ "${CONNSYS:-vendor}" = mainline ]; then
     for f in soc1_0_patch_mcu_1a_1_hdr soc1_0_ram_bt_1a_1_hdr soc1_0_ram_mcu_1a_1_hdr soc1_0_ram_wifi_1a_1_hdr WIFI_RAM_CODE_soc1_0_1a_1; do
         [ -s "$t/lib/firmware/mediatek/mt6768/$f.bin" ] || bad "no firmware $f"
     done
+    for f in lagos-btaddr bt-scan-test bt-loop-test; do
+        file -b "$t/bin/$f" 2>/dev/null | grep -q 'ARM aarch64.*statically linked' || bad "/bin/$f is missing or not a static aarch64 binary"
+    done
 fi
 [ $fail = 0 ] && echo "PASS: initramfs"
 exit $fail

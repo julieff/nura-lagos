@@ -7,6 +7,7 @@
  * Addresses are not printed. Needs the controller up (BlueZ or the kernel has
  * done the initial setup) and root.
  * Usage: bt-scan-test [seconds]
+ *        bt-scan-test up|down|state	(switch hci0, or tell how it is)
  */
 #include <errno.h>
 #include <poll.h>
@@ -19,11 +20,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define AF_BLUETOOTH 31
 #define BTPROTO_HCI 1
 #define SOL_HCI 0
 #define HCI_FILTER 2
 #define HCIDEVUP 0x400448c9	/* _IOW('H', 201, int) */
+#define HCIDEVDOWN 0x400448ca	/* _IOW('H', 202, int) */
+#define HCIGETDEVINFO 0x800448d3	/* _IOR('H', 211, int) */
 
 struct sockaddr_hci { unsigned short hci_family, hci_dev, hci_channel; };
 struct hci_filter { uint32_t type_mask, event_mask[2]; uint16_t opcode; };
@@ -39,6 +41,29 @@ static int cmd(int s, uint16_t op, const void *p, int n)
 	return n;
 }
 
+/* up or down; raw means that it has no address yet */
+static int switch_or_tell(int s, const char *what)
+{
+	union { uint16_t dev_id; uint8_t raw[256]; } di = { 0 };
+	uint32_t flags;
+
+	if (!strcmp(what, "up") && ioctl(s, HCIDEVUP, 0) < 0 && errno != EALREADY) {
+		perror("bring hci0 up");
+		return 1;
+	}
+	if (!strcmp(what, "down") && ioctl(s, HCIDEVDOWN, 0) < 0) {
+		perror("bring hci0 down");
+		return 1;
+	}
+	if (ioctl(s, HCIGETDEVINFO, &di) < 0) {
+		perror("hci0");
+		return 1;
+	}
+	memcpy(&flags, di.raw + 16, 4);	/* after the id, the name and the address */
+	printf("%s%s\n", flags & 1 ? "up" : "down", flags & 1 << 8 ? " raw" : "");
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	int secs = argc > 1 ? atoi(argv[1]) : 8, s, reports = 0, best = -128;
@@ -49,6 +74,8 @@ int main(int argc, char **argv)
 
 	s = socket(AF_BLUETOOTH, 3 /* SOCK_RAW */, BTPROTO_HCI);
 	if (s < 0) { perror("socket"); return 1; }
+	if (argc > 1 && (argv[1][0] < '0' || argv[1][0] > '9'))
+		return switch_or_tell(s, argv[1]);
 	if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0) { perror("bind hci0"); return 1; }
 	if (ioctl(s, HCIDEVUP, 0) < 0 && errno != EALREADY)
 		perror("bring hci0 up");
@@ -60,7 +87,7 @@ int main(int argc, char **argv)
 	cmd(s, 0x200c, en, 2);
 	end = time(NULL) + secs;
 	while (time(NULL) < end) {
-		struct pollfd p = { s, POLLIN };
+		struct pollfd p = { .fd = s, .events = POLLIN };
 		uint8_t b[260];
 		int n;
 
