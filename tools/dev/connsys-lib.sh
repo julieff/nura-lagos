@@ -13,7 +13,9 @@ p "grep -q debugfs /proc/mounts || mount -t debugfs d /sys/kernel/debug; [ -d $d
     { echo "FAIL: no $d on the phone" >&2; exit 1; }
 [ -n "${ALLOW_MODULE:-}" ] || [ -z "$(p 'cat /proc/modules')" ] || bad "modules are loaded"
 
-off() { p "echo wifi > $d/func-off; echo bt > $d/func-off; echo N > $d/mute; true" >/dev/null 2>&1; }
+# hci0 goes down first: with the chip taken from under it, it stays "up" but
+# its next command gets no answer.
+off() { p "echo N > $d/mute; bt-scan-test down; echo wifi > $d/func-off; echo bt > $d/func-off; true" >/dev/null 2>&1; }
 starts() { sed -n 's/^starts: //p' <<<"$1"; }
 # The Bluetooth driver starts the chip for a moment when it finds it.
 settle() { p "i=0; while [ \$i -lt 15 ] && ! grep -q 'state: off' $d/state; do sleep 1; i=\$((i+1)); done" >/dev/null; }

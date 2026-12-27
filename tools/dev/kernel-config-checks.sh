@@ -14,4 +14,8 @@ legacy=$(grep -E '^CONFIG_USB_(ETH|G_NCM|G_SERIAL|G_MULTI|G_ACM_MS|G_HID|G_PRINT
 grep -qx 'CONFIG_CMDLINE=""' "$c" || bad "the kernel has a built-in command line"
 # Idle CPUs power down through PSCI; s2idle saves power only through these.
 grep -qx 'CONFIG_ARM_PSCI_CPUIDLE=y' "$c" || bad "CPU idle states are off"
+# Wi-Fi and Bluetooth, built in (test images) or as modules (the package).
+for o in CFG80211 MAC80211 MTK_CONSYS BT_MTKCONSYS MT6768_WMAC; do
+    grep -qE "^CONFIG_$o=[ym]$" "$c" || bad "CONFIG_$o is not set"
+done
 }

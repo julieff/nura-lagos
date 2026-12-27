@@ -17,6 +17,9 @@ size=$(p "df -k / | awk 'NR==2 {print \$2}'"); [ "${size:-0}" -gt 10000000 ] || 
 for n in linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; do
     p "apk info -e $n >/dev/null" || bad "package $n is missing"
 done
+# The chip's addresses are the phone's own, made at boot.
+p 'pgrep -x bluetoothd >/dev/null && [ "$(bluetoothctl list | wc -l)" = 1 ]' || bad "no Bluetooth controller"
+p '[ "$(cat /sys/class/net/wlan0/addr_assign_type)" = 3 ]' || bad "no Wi-Fi, or without its own address"
 p 'grep -q julieff.github.io /etc/apk/repositories.d/motorola-lagos.list' || bad "our repository is not configured"
 # The battery is read and the charger is set, within the limits we allow.
 b=/sys/class/power_supply/mt6358-battery c=/sys/class/power_supply/sgm4154x-charger

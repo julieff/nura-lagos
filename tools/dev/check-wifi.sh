@@ -3,6 +3,7 @@
 # the test image booted from RAM. Usage: check-wifi.sh [CHECK...]
 # Prints counts only: no network names, no addresses.
 # Not in the default set, as they need wifi-join.sh: join traffic rejoin badpass
+# scanping ps suspend fail stall stallload giveup dead mute unbindbusy failunbind
 cd "$(dirname "$0")/../.."
 . tools/dev/connsys-lib.sh
 w=/sys/bus/platform/drivers/mt6768-wmac
@@ -80,9 +81,12 @@ t_probe() { # an active scan, which transmits
 
 # The power limits, as the firmware reports them in its own log: lines of
 # "channel limit", one per value, in half dB.
+# Printing them can take long: wait until they came and no more do.
 limits() { # region
     T=30 p "m=\$(echo /sys/kernel/debug/ieee80211/phy*/mt76); echo 1 > \$m/fw_debug; dmesg -c > /dev/null
-        iw reg set $1; sleep 2; echo 0 > \$m/fw_debug; dmesg -c" |
+        iw reg set $1; sleep 2; o=; i=0
+        while n=\$(dmesg | grep -c PwrLmt); { [ \$n = 0 ] || [ \$n != \"\$o\" ]; } && [ \$i -lt 20 ]; do o=\$n; i=\$((i + 1)); sleep 1; done
+        echo 0 > \$m/fw_debug; dmesg -c" |
         sed -n 's/.*PwrLmt Ch=\([0-9]*\),Limit=\([-0-9,]*\),Fg.*/\1,\2/p' |
         awk -F, 'NF==10 {for (i = 2; i <= 10; i++) print $1, $i}'
 }
@@ -90,7 +94,7 @@ allowed() { # "channel limit" from the kernel's list, in half dB
     p 'iw phy' | sed -n 's/.*MHz \[\([0-9]*\)\] (\([0-9]*\)\.[0-9]* dBm).*/\1 \2/p' | awk '{print $1, 2 * $2}'
 }
 t_power() { # nothing transmits before this has passed
-    local r l a n; bind_wifi power
+    local r l a n; leave; bind_wifi power	# a router's own region would mix in
     p 'iw reg set 00; sleep 1' >/dev/null	# only a change makes the driver send them
     for r in US SK; do
         l=$(limits $r); a=$(allowed)
@@ -170,6 +174,32 @@ speed() { # name, command
     local n=$1 a; shift; a=$(date +%s%N); "$@"
     echo "$n: $(( ${MB:-40} * 8000 / (($(date +%s%N) - a) / 1000000 + 1) )) Mbit/s" >&2
 }
+t_scanping() { # scanning must not disturb a connection
+    local r n lost; here scanping; [ -n "$(phone_ip)" ] || up ${BAND:-5} "join for scanping" 20; r=$(router)
+    n=$(T=60 p "ping -c 100 -i 0.1 -W 1 -q $r > /tmp/ping & sleep 1; a=\$(cut -d. -f1 /proc/uptime); iw dev wlan0 scan | grep -c '^BSS'; echo \$((\$(cut -d. -f1 /proc/uptime) - a)); wait")
+    lost=$(p "sed -n 's/.* \([0-9]*\) packets received.*/\1/p; s/^round.*= //p' /tmp/ping" | tr '\n' ' ')
+    echo "scan while connected: networks and seconds: $(echo $n), pings answered and times: $lost"
+    [ "${lost%% *}" -ge 95 ] || bad "scanping: more than 5 of 100 pings lost"
+    [ "${n%%[!0-9]*}" -gt 1 ] || bad "scanping: no other networks"
+    [ "$(wpa wpa_state)" = COMPLETED ] || bad "scanping: the connection is gone"
+}
+t_ps() { # power save: on, and the chip sleeps between packets
+    local b
+    here ps; [ -n "$(phone_ip)" ] || up ${BAND:-5} "join for ps" 20
+    p 'iw dev wlan0 set power_save on' > /dev/null
+    [ "$(p 'iw dev wlan0 get power_save' | sed -n 's/^Power save: //p')" = on ] || bad "ps: not on"
+    echo "pings with power save: $(T=80 p "ping -c 100 -i 0.3 -W 1 -q $(router) > /tmp/ping; sed -n 's/.* \\([0-9]*\\) packets received.*/\\1 of 100 answered/p; s/^round.*= /, /p' /tmp/ping" | tr -d '\n')"
+    [ "$(p "sed -n 's/.* \\([0-9]*\\) packets received.*/\\1/p' /tmp/ping")" -ge 98 ] || bad "ps: more than 2 of 100 pings lost"
+    # the firmware must notice that the router holds packets for the sleeping phone
+    b=$(ping -c 20 -i 1 -W 2 -q "$(phone_ip)" | sed -n 's/.* \([0-9]*\) received.*/\1/p; s/^rtt.*= //p' | tr '\n' ' ')
+    echo "20 pings from this computer, answered and times: $b"
+    [ "${b%% *}" -ge 19 ] || bad "ps: more than 1 of 20 pings to the phone lost"
+    # idle: the firmware has the chip nearly all the time
+    b=$(p "f=\$(echo /sys/kernel/debug/ieee80211/phy*/mt76/runtime_pm_stats); a=\$(sed -n 's/^doze time: *//p' \$f); w=\$(sed -n 's/^awake time: *//p' \$f); sleep 10; echo \$(( \$(sed -n 's/^doze time: *//p' \$f) - a )) \$(( \$(sed -n 's/^awake time: *//p' \$f) - w ))")
+    echo "10 s idle, asleep and awake: $b"
+    [ "${b% *}" -gt $((${b#* } * 4)) ] || bad "ps: asleep less than 80 % of the time"
+    [ "$(p 'dmesg | grep -c "driver own failed"')" = 0 ] || bad "ps: the chip was not handed back"
+}
 t_rejoin() {
     local i; here rejoin
     for i in 1 2 3 4 5; do leave; up any "rejoin $i" 15 || return; done
@@ -181,6 +211,103 @@ t_badpass() {
         bad "wrong password: no failure reported within 30 s"
     [ "$(wpa wpa_state)" != COMPLETED ] || bad "wrong password: connected"
     leave; up any "after a wrong password" 20
+}
+
+wpa_done="wpa_cli -p /tmp/wpa -i wlan0 status | grep -q wpa_state=COMPLETED"
+chip() { # the chip's firmware was neither started again nor lost
+    [ "$(starts "$(state)")" = "$1" ] || bad "$2: the chip was started again"
+    p 'bt-scan-test 6 2>&1' | grep -qE '^[1-9][0-9]* advertising reports' || bad "$2: Bluetooth hears nothing"
+}
+t_suspend() { # SLEEP: seconds
+    local n i; here suspend; T=40 p 'lagos-btaddr 02:00:00:00:00:01; bt-scan-test up' >/dev/null 2>&1; [ -n "$(phone_ip)" ] || up any "join before sleep" 20
+    n=$(starts "$(state)"); chip "$n" "before sleep"
+    for i in ${SLEEP:-5 180}; do
+        # awake for up to 20 s until it is connected again
+        nap "for $i s, connected" "(i=0; until $wpa_done && ping -c 1 -W 1 $(router) >/dev/null; do i=\$((i+1)); [ \$i -lt 20 ] || exit 1; sleep 1; done)" $i
+        chip "$n" "after $i s asleep"
+    done
+    leave; start_wpa any
+    nap "while it connects" "(i=0; until $wpa_done; do i=\$((i+1)); [ \$i -lt 20 ] || exit 1; sleep 1; done)" 5
+    chip "$n" "after sleep while connecting"
+}
+
+# A download goes on in the background until the phone's end closes.
+load() { p '(nc -l -p 5602 > /dev/null &); sleep 1; true' >/dev/null; (timeout ${1:-20} nc -w 3 $(phone_ip) 5602 < /dev/zero > /dev/null 2>&1 &); sleep 2; }
+loaded() { [ "$(p "a=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); sleep 1; b=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); [ \$((b - a)) -gt 1000000 ] && echo yes")" = yes ] || bad "$1: no data was flowing"; }
+bt_up() { T=40 p 'lagos-btaddr 02:00:00:00:00:01; bt-scan-test up' >/dev/null 2>&1; }
+# back NAME START: the chip was started again and the connection works, within 30 s
+back() {
+    local t; t=$(T=75 p "(now() { cut -d. -f1 /proc/uptime; }; a=\$(now); until [ \$(sed -n 's/^starts: //p' $d/state) -gt $2 ] && $wpa_done && ping -c 1 -W 1 $r >/dev/null; do [ \$((\$(now) - a)) -lt 30 ] || { echo no; exit 0; }; sleep 1; done; echo \$((\$(now) - a)))")
+    [ "${t:-no}" != no ] || { bad "$1: not connected again after 30 s"; return 1; }
+    echo "$1: connected again after about $t s"
+}
+t_fail() { # the chip stops answering during a download; NOBT=1: without Bluetooth
+    local n i r; here fail; [ -n "${NOBT:-}" ] || bt_up; [ -n "$(phone_ip)" ] || up ${BAND:-any} "join before failing" 20
+    r=$(router)
+    for i in 1 2; do
+        load; loaded "fail $i"; n=$(starts "$(state)")
+        p "echo 1 > $d/fail" >/dev/null || bad "fail $i: cannot make the chip fail"
+        back "fail $i" "$n" || return
+        [ -n "${NOBT:-}" ] || chip "$(starts "$(state)")" "fail $i"
+    done
+}
+engine_off="m=\$(echo /sys/kernel/debug/ieee80211/phy*/mt76); echo 0x4208 > \$m/regidx; v=\$(cat \$m/regval); printf '0x%x' \$((v & ~5)) > \$m/regval"
+t_stall() { # the firmware gets nothing more: the DMA engine is off
+    local n k r; here stall; [ -n "$(phone_ip)" ] || up ${BAND:-any} "join before the stall" 20; r=$(router)
+    for k in busy idle; do
+        n=$(starts "$(state)"); [ $k = idle ] || p "(ping -i 0.2 -c 100 $r >/dev/null 2>&1 &)" >/dev/null
+        p "$engine_off" >/dev/null || bad "stall $k: cannot stop the engine"
+        back "stall while $k" "$n" || return
+        sleep 8 # the pings are over
+    done
+}
+t_giveup() { # three failures in a minute: Wi-Fi stays off, Bluetooth works, a new start of the driver helps
+    local i s; here giveup; bt_up
+    for i in 1 2 3; do p "echo 1 > $d/fail; sleep 6" >/dev/null; done
+    p 'dmesg | grep -q "Wi-Fi stays off"' || bad "giveup: the driver goes on"
+    s=$(T=15 p 'ip link set wlan0 down; ip link set wlan0 up && echo up || echo refused' 2>&1 | tail -1); [ "$s" = refused ] || bad "giveup: wlan0 up: ${s:-no answer in 15 s}"
+    chip "$(starts "$(state)")" "giveup"
+    p "echo $dt > $w/unbind" >/dev/null; bind_wifi "after giving up"; up any "join after giving up" 20
+}
+t_dead() { # the chip fails and cannot be started again
+    local i; here dead; [ -n "$(phone_ip)" ] || up any "join before the end" 20
+    p "echo Y > $d/mute; echo 1 > $d/fail" >/dev/null
+    T=75 p "(i=0; until dmesg | grep -q 'Wi-Fi stays off'; do i=\$((i+1)); [ \$i -lt 60 ] || exit 1; sleep 1; done)" >/dev/null || bad "dead: the driver does not give up"
+    p "dmesg | grep -c 'restart failed'; ip link show wlan0 | grep -c UP" | tr '\n' ' '; echo "failed restarts, interfaces up"
+    p "echo N > $d/mute; echo $dt > $w/unbind" >/dev/null; settle; is_idle "after a dead chip"
+    bind_wifi "the chip is back"; leave; up any "join when it is back" 20
+}
+t_stallload() { # as stall, under a steady load
+    local n r; here stallload; [ -n "$(phone_ip)" ] || up ${BAND:-any} "join before the stall" 20; r=$(router); n=$(starts "$(state)")
+    p "(ping -i 0.02 -c 1500 $r >/dev/null 2>&1 &); sleep 1; $engine_off" >/dev/null || bad "stallload: cannot stop the engine"
+    back "stall under load" "$n" || return
+    sleep 15 # the pings are over
+}
+t_failunbind() { # unbound while the driver restarts the chip
+    local i; off
+    for i in 0 0.3 1 2 3; do
+        leave; [ -n "$(phone_ip)" ] || { here failunbind; up any "join, $i s" 20; }
+        T=40 p "echo 1 > $d/fail; sleep $i; echo $dt > $w/unbind; sleep 1" >/dev/null || bad "failunbind $i: no answer"
+        settle; is_idle "unbound $i s after a failure"; bind_wifi "failunbind $i"; [ $fail = 0 ] || return
+    done
+    leave; up any "join afterwards" 20
+}
+t_mute() { # a silent chip
+    local s; here mute; bt_up
+    p "echo Y > $d/mute" >/dev/null
+    s=$(T=15 p 'ip link set wlan0 down && echo down') && [ "$s" = down ] || bad "mute: down: ${s:-no answer in 15 s}"
+    p "echo N > $d/mute; ip link set wlan0 up" >/dev/null || bad "mute: wlan0 does not come up"
+    leave; up any "join after a silent chip" 20
+}
+t_unbindbusy() { # unbound during a transfer, and during a scan
+    local n; here unbindbusy
+    for n in 1 2 3 4 5 scan; do
+        leave; up any "join $n" 20
+        if [ $n = scan ]; then p '(iw dev wlan0 scan >/dev/null 2>&1 &); sleep 1; true' >/dev/null; else load 8; loaded "unbindbusy $n"; fi
+        T=20 p "echo $dt > $w/unbind" >/dev/null || bad "unbindbusy $n: no answer"
+        settle; is_idle "unbound, $n"; bind_wifi "bind $n"; [ $fail = 0 ] || return
+    done
+    leave; up any "join afterwards" 20
 }
 
 for t in ${@:-register unbind nofw power probe}; do

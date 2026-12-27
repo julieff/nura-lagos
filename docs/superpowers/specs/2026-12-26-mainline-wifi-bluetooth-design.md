@@ -1,6 +1,7 @@
 # Mainline-style Wi-Fi and Bluetooth for lagos
 
-Status: approach and stages approved 2026-12-26. Stages 1, 1b and 2 are done; stage 3 is planned, stage 4 is not.
+Status: approach and stages approved 2026-12-26. Stages 1, 1b, 2 and 3 are
+done (battery and the comparison with the old stack were left out); stage 4 is not planned yet.
 
 ## Intent
 
@@ -154,6 +155,38 @@ after the address is set, the Bluetooth core never offers `hci0` again until the
 bound anew. A driver built into the kernel looks for the firmware before the root filesystem
 is there, so build it as a module or put the firmware into the initramfs, and let the address
 service bind the driver again if no controller appears. The test images hide this.
+
+## Stage 3 results (2026-12-27)
+
+Wi-Fi works through mainline's mt76 (`mt6768-wmac`, treated as an MT7663), in the test image
+and in the installed Nura with this kernel booted from RAM. Phone tests on `854653e6dcd0`.
+
+- `tools/dev/check-wifi.sh` passes in all parts: SK power limits read back from the firmware,
+  scanning, connecting on both bands, wrong password, traffic with matching checksums, power
+  save (95 % of idle time asleep), sleep of 5 s and 3 minutes, chip failure, stalled and silent
+  firmware, giving up after three failures, unbinding during a transfer and a scan. After a
+  failure Wi-Fi is back in 3 to 7 s, with Bluetooth on.
+- A kernel with memory and lock checking (KASAN, PROVE_LOCKING) reports nothing in the
+  failure, unbinding and sleep checks.
+- In Nura: joins the saved network by itself with the usual address; websites; off and on;
+  230 to 253 Mbit/s down, 136 to 226 up at 5 GHz. Back 3.6 s after 3 minutes asleep, headphones
+  too. Headphones play without a gap during a download at 5 GHz (205 Mbit/s) and at 2.4 GHz
+  (31 Mbit/s).
+- **Commands:** mt76's older set is not enough. This firmware needs Motorola's layouts for the
+  interface, network and station records (0x11 to 0x14) and for the power limits (0x49). It
+  chooses the rates and runs the aggregation sessions itself. LDPC is off: frames were lost with it.
+- **Not measured, left out by decision:** battery use, and speed and 2.4 GHz with Bluetooth
+  against Motorola's stack. So "at least 80 % of today's speed" and "at most 10 mA more" are
+  **not shown**.
+- Not tested: WPA3 (the network here is WPA2), a second network, walking out of range and back.
+- One kernel warning in the first half second of each start, before any of these drivers; its
+  text is not known yet.
+
+**Stage 4 must settle, for Wi-Fi:** who sets the address before NetworkManager starts, and where
+SK is set. `cfg80211` is built into the package's kernel, so a module option does not reach it.
+The region then follows the router (here DE, with the same limits). In the test, a script loaded
+the driver, checked the limits and set the address before NetworkManager got `wlan0`; loading at
+boot has not been tested.
 
 ## Left to the builder
 

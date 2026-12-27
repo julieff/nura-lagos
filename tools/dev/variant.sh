@@ -1,8 +1,9 @@
 # Where a test build lives. Sourced from the repository root.
-# CONNSYS=mainline builds the kernel with our own Wi-Fi/Bluetooth chip driver
-# (kernel branch lagos-connsys) beside the usual one, which uses MediaTek's modules.
-# CONNSYS=nura is that kernel with all that the installed Nura needs built in.
-case "${CONNSYS:-vendor}" in
+# CONNSYS=mainline, the default, is the test image with our Wi-Fi/Bluetooth drivers.
+# CONNSYS=vendor is for kernels before those, which used MediaTek's modules.
+# CONNSYS=nura is the default kernel with all that the installed Nura needs built in.
+CONNSYS=${CONNSYS:-mainline}
+case "$CONNSYS" in
 mainline) build=work/build-connsys root=work/initramfs-connsys bootimg=work/linux-boot-connsys.img ;;
 nura)     build=work/build-nura root=work/initramfs-connsys bootimg=work/nura-boot-connsys.img ;;
 vendor)   build=work/build-linux root=work/initramfs bootimg=work/linux-boot.img ;;
