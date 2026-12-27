@@ -1,17 +1,16 @@
 # Kernel config: mt6768_defconfig + linux/lagos.config + linux/pmos.config,
 # written by tools/dev/gen-kernel-config.sh.
 # Source: linux-lagos, our kernel repository: mt6768-mainline (the commit named in
-# tools/fetch-sources.sh) plus our commits, with MediaTek's connectivity drivers in
-# vendor/mediatek/connectivity. tools/kernel-source.sh packs commit $_commit of it,
-# and tools/nura-build.sh puts the tarball next to this file.
+# tools/fetch-sources.sh) plus our commits. tools/kernel-source.sh packs commit
+# $_commit of it, and tools/nura-build.sh puts the tarball next to this file.
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
 pkgver=7.4_rc7
-pkgrel=19
+pkgrel=20
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="a41abf341ee3af639cdd0675f8b229eeb733835a"
+_commit="d1fc121256a4a705b0f3dfc5126dfaec9c4f94f4"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
@@ -44,38 +43,6 @@ source="
 "
 builddir="$srcdir/linux-lagos-$_commit"
 
-# MediaTek's connectivity drivers, built against this kernel's headers.
-# Each is an out-of-tree module directory inside linux-lagos.
-_vendor="vendor/mediatek/connectivity"
-_vendor_make() { # module directory, make target, extra make arguments...
-	local dir="$1" target="$2" syms ko
-	shift 2
-	# wmt_drv needs the symbols of btif_drv, which is built first. The Wi-Fi
-	# modules need those of common and, for the core, of the adaptor too.
-	# (An M= build already reads the kernel's own Module.symvers; listing it
-	# again makes modpost report every symbol as exported twice.)
-	syms=
-	ko="KO_CODE_PATH=$builddir/$_vendor/common"
-	case "$dir" in
-	btif) ;;
-	wlan*|bt-*)
-		# The Wi-Fi and Bluetooth Kbuilds find the common sources themselves.
-		ko=
-		syms="$builddir/$_vendor/common/Module.symvers"
-		[ "$dir" = wlan-core-gen4m ] && syms="$syms $builddir/$_vendor/$_wifi_adaptor/Module.symvers"
-		;;
-	*) syms="$syms $builddir/$_vendor/btif/Module.symvers" ;;
-	esac
-	make ARCH="$_carch" LLVM=1 M="$_vendor/$dir" "$target" \
-		CONFIG_MTK_BTIF=m CONFIG_MTK_COMBO=y MTK_PLATFORM=mt6768 \
-		$ko KBUILD_EXTRA_SYMBOLS="$syms" "$@"
-}
-_wifi_adaptor="wlan-adaptor/build/connac1x"
-# The Wi-Fi core takes its name and chip segment from the make line.
-_wifi_core_args="MODULE_NAME=wlan_drv_gen4m_6768 SEGMENT=SP"
-_bt_dir="bt-mt66xx/wmt"
-_bt_args="BT_PLATFORM=connac1x"
-
 prepare() {
 	default_prepare
 	cp "$srcdir/$_config" .config
@@ -86,14 +53,6 @@ build() {
 	unset LDFLAGS
 	make ARCH="$_carch" LLVM=1 \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor"
-	# btif first: wmt_drv links against its symbols.
-	_vendor_make btif modules
-	_vendor_make common modules
-	# Wi-Fi: the WMT glue (adaptor) first, then the gen4m core.
-	_vendor_make $_wifi_adaptor modules
-	_vendor_make wlan-core-gen4m modules $_wifi_core_args
-	# Bluetooth: bt_drv_connac1x, with /dev/stpbt (see motorola-lagos-connsys).
-	_vendor_make $_bt_dir modules $_bt_args
 }
 
 package() {
@@ -107,12 +66,6 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir"/usr \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir/boot/dtbs"
-	for m in btif common $_wifi_adaptor wlan-core-gen4m $_bt_dir; do
-		_vendor_make $m modules_install \
-			$([ $m = wlan-core-gen4m ] && echo $_wifi_core_args) \
-			$([ $m = $_bt_dir ] && echo $_bt_args) \
-			INSTALL_MOD_PATH="$pkgdir"/usr INSTALL_MOD_STRIP=1 INSTALL_MOD_DIR=extra
-	done
 	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source
 
 	install -D "$builddir"/include/config/kernel.release \
@@ -120,6 +73,6 @@ package() {
 }
 
 sha512sums="
-6d904f6934286bcf0fb847e5d4ecdf0e7fbced3cf99f640d119239b3451b7a8ed3ad21614f29a0781cbd3610d66b761f72e77ba1dee5ee0f4f893f057a8f444a  linux-lagos-a41abf341ee3af639cdd0675f8b229eeb733835a.tar.gz
-0fd3b517535988bd6f0d73c7f10f35d5a305d808332d1ce0f55d1c1f3a644e526c9ba3e7bdbef160a4d03365399dbca68d770dff875e0405ce41c8abb6725af1  config-julieff-lagos.aarch64
+bcb982d1425cd4560ded11c671ac5aa7452b3685087f72f53a8dd7f0eece2feec9eb2df8e162048f55a886f565959ac6e598c14317c50701f93b0fa6a7d4f3a7  linux-lagos-d1fc121256a4a705b0f3dfc5126dfaec9c4f94f4.tar.gz
+cdac7b1e83c89fda3c41ab1ad5b9326575f14c4361b0d21ec90e0e259758cedfab1309de1ea1d6bf125b9722027b91b6ac989fb72aff8550cb33dbbdb4e2ede3  config-julieff-lagos.aarch64
 "

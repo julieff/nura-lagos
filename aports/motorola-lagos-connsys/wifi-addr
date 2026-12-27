@@ -1,0 +1,13 @@
+#!/bin/sh
+# Give the Wi-Fi interface $1 this phone's own address. The driver makes up a
+# new one on every start; use one that stays the same: a locally administered
+# address derived from the machine id (so it is unique to this phone and never
+# leaves it). /etc/lagos-wifi-mac, if it exists, wins.
+if [ -r /etc/lagos-wifi-mac ]; then
+	mac=$(cat /etc/lagos-wifi-mac)
+else
+	id=$(cat /etc/machine-id 2>/dev/null)
+	[ -n "$id" ] || exit 0
+	mac=02$(printf 'lagos-wifi-%s' "$id" | sha256sum | cut -c1-10 | sed 's/../:&/g')
+fi
+ip link set dev "$1" address "$mac" || echo "cannot set the Wi-Fi address" >&2

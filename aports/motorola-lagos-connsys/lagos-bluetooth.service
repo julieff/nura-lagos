@@ -1,14 +1,8 @@
+# Started by 81-lagos-connsys.rules when the controller appears.
 [Unit]
-Description=Bluetooth controller of the MT6768 (bridge to BlueZ)
-Requires=lagos-connsys.service
-After=lagos-connsys.service
-Before=bluetooth.service
+Description=Bluetooth address of the Moto G06
 
 [Service]
-ExecStartPre=/usr/sbin/modprobe bt_drv_connac1x
-ExecStart=/usr/libexec/motorola-lagos/bt-bridge
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=multi-user.target
+Type=oneshot
+ExecStart=/usr/libexec/motorola-lagos/bluetooth-addr
+TimeoutStartSec=90

@@ -1,0 +1,5 @@
+# The chip has no addresses of its own; both are made from the machine id.
+# Wi-Fi: set here, so that NetworkManager never sees another one.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="mt6768-wmac", RUN+="/usr/libexec/motorola-lagos/wifi-addr $name"
+# Bluetooth: waits for the chip, so a service does it.
+ACTION=="add", SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]*", DRIVERS=="btmtkconsys", TAG+="systemd", ENV{SYSTEMD_WANTS}+="lagos-bluetooth.service"

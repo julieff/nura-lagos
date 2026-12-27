@@ -1,0 +1,14 @@
+#!/bin/sh
+# Give the Bluetooth controller its address (see lagos-btaddr.c). If the chip
+# did not start, the kernel does not offer the controller again until its
+# driver is bound anew: do that, twice at most.
+d=/sys/bus/auxiliary/drivers/btmtkconsys
+i=0
+until /usr/libexec/motorola-lagos/lagos-btaddr; do
+	i=$((i + 1))
+	[ $i -lt 3 ] || exit 1
+	dev=$(basename "$(ls -d $d/mtk_consys.bt.* | head -n 1)")
+	echo "$dev" > $d/unbind
+	sleep 1
+	echo "$dev" > $d/bind
+done
