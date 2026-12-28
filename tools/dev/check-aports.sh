@@ -29,9 +29,11 @@ for a in aports/*/; do
 done
 
 base=$(sed -n 's/^base=//p' tools/fetch-sources.sh)
-head=$(git -C linux-lagos rev-parse lagos) || bad "no linux-lagos repository"
-[ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$head" ] || bad "kernel aport is not at the head of linux-lagos (branch lagos)"
-git -C linux-lagos merge-base --is-ancestor $base lagos || bad "linux-lagos is not based on mt6768-mainline $base"
+branch=$(sed -n 's/^branch=//p' tools/fetch-sources.sh)
+head=$(git -C linux-lagos rev-parse $branch) || bad "no linux-lagos repository"
+[ "$(sed -n 's/^_commit="\(.*\)"/\1/p' $k/APKBUILD)" = "$head" ] || bad "kernel aport is not at the head of linux-lagos (branch $branch)"
+git -C linux-lagos merge-base --is-ancestor $base $branch || bad "linux-lagos is not based on $base"
+[ "$(git -C linux-lagos rev-parse HEAD)" = "$head" ] || bad "linux-lagos has another commit checked out than $branch"
 [ -z "$(git -C linux-lagos status --porcelain --untracked-files=no)" ] || bad "linux-lagos has uncommitted changes"
 
 cfg=$k/config-julieff-lagos.aarch64
@@ -64,8 +66,14 @@ done
 # Nothing to be published may carry a personal address.
 addr=$(grep -rhE '^(From|Signed-off-by):|^maintainer=|# (Co-)?[Mm]aintainer' aports patches |
        grep '@' | grep -v '@users\.noreply\.github\.com' || true)
-addr+=$(git -C linux-lagos log --format='%ae%n%ce%n%(trailers:key=Signed-off-by,key=Co-authored-by,valueonly)' $base..lagos |
+# In the kernel, the patches of others keep their authors' public addresses. Ours
+# and every committer must be free of any, and yours must be nowhere.
+addr+=$({ git -C linux-lagos log --format='%ce' $base..$branch
+          git -C linux-lagos log --author='@users\.noreply\.github\.com' \
+              --format='%ae%n%(trailers:key=Signed-off-by,key=Co-authored-by,valueonly)' $base..$branch; } |
        grep '@' | grep -v '@users\.noreply\.github\.com\|<noreply@anthropic\.com>' || true)
+me=$(git config user.email || true)
+[ -z "$me" ] || addr+=$(git -C linux-lagos log --format='%ae %ce %B' $base..$branch | grep -F "$me" || true)
 [ -z "$addr" ] || bad "a personal address would be published: $(wc -l <<< "$addr") line(s)"
 
 [ $fail = 0 ] && echo "PASS: aports"

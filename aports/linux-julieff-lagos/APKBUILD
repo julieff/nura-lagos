@@ -1,16 +1,17 @@
 # Kernel config: mt6768_defconfig + linux/lagos.config + linux/pmos.config,
 # written by tools/dev/gen-kernel-config.sh.
-# Source: linux-lagos, our kernel repository: mt6768-mainline (the commit named in
-# tools/fetch-sources.sh) plus our commits. tools/kernel-source.sh packs commit
+# Source: linux-lagos, our kernel repository: Linus' release named in
+# tools/fetch-sources.sh plus the patches of mt6768-mainline, ours and a few from
+# linux-next, on the branch named there. tools/kernel-source.sh packs commit
 # $_commit of it, and tools/nura-build.sh puts the tarball next to this file.
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=linux-julieff-lagos
 # A name of our own: an upstream "linux-motorola-lagos" must never replace this.
 replaces="linux-motorola-lagos"
-pkgver=7.4_rc7
-pkgrel=20
+pkgver=7.4.0
+pkgrel=0
 pkgdesc="Near-mainline kernel for the Motorola Moto G06"
-_commit="d1fc121256a4a705b0f3dfc5126dfaec9c4f94f4"
+_commit="40524fa0bd366ca9ef23a5a39cf0199f8289378e"
 _flavor="julieff-lagos"
 arch="aarch64"
 _carch="arm64"
@@ -73,6 +74,6 @@ package() {
 }
 
 sha512sums="
-bcb982d1425cd4560ded11c671ac5aa7452b3685087f72f53a8dd7f0eece2feec9eb2df8e162048f55a886f565959ac6e598c14317c50701f93b0fa6a7d4f3a7  linux-lagos-d1fc121256a4a705b0f3dfc5126dfaec9c4f94f4.tar.gz
-cdac7b1e83c89fda3c41ab1ad5b9326575f14c4361b0d21ec90e0e259758cedfab1309de1ea1d6bf125b9722027b91b6ac989fb72aff8550cb33dbbdb4e2ede3  config-julieff-lagos.aarch64
+0eab503bdf0517de54473dc03a856d94aaed1e19570e108e0f6dd87a61ce93ce77587a783309d5322172c5e7e7616ae59c0d03615359e62b94e62e80ff000e1f  linux-lagos-40524fa0bd366ca9ef23a5a39cf0199f8289378e.tar.gz
+f7c2bcbf9ecf480631877413bedbbc7691ec034bcd5497fa94063e164b6a9cbf9b24de6e7f370400ea02cca96750bfce980e4d4bff8bdbcbb8cccd0ace63753c  config-julieff-lagos.aarch64
 "

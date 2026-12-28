@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Pack the linux-lagos commit named by the kernel package (_commit) as its source
 # tarball: no download, and the commit id vouches for the content.
-# linux-lagos is our kernel repository: mt6768-mainline plus our commits on the
-# branch "lagos".
+# linux-lagos is our kernel repository: a release of Linus plus patches, on the
+# branch named in tools/fetch-sources.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=$(sed -n 's/^_commit="\(.*\)"/\1/p' aports/linux-julieff-lagos/APKBUILD)

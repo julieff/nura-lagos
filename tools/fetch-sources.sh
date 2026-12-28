@@ -11,12 +11,15 @@ fetch() { # directory, url, commit
 }
 fetch u-boot https://github.com/mt6768-mainline/u-boot.git 906bc22b59a1de4d53a83e6d5c88c2919aad8c06
 
-# Our kernel repository, linux-lagos, is not fetched: it is the mt6768-mainline
-# commit below plus our commits on the branch "lagos" (see tools/kernel-source.sh).
-base=57216bc21fc5ca27a1331335909f17218b1054a7
+# Our kernel repository, linux-lagos, is not fetched: it is Linus' release below
+# plus the patches of mt6768-mainline, ours and a few from linux-next, on the
+# branch named here (see tools/kernel-source.sh).
+# v7.4
+base=87b69755cfd30f028f8f8822a7f1ea88036f7d88
+branch=lagos-7.4
 [ -d "$work/../linux-lagos/.git" ] || { echo "no linux-lagos repository next to tools/" >&2; exit 1; }
-git -C "$work/../linux-lagos" merge-base --is-ancestor $base lagos ||
-    { echo "linux-lagos: branch lagos is not based on mt6768-mainline $base" >&2; exit 1; }
+git -C "$work/../linux-lagos" merge-base --is-ancestor $base $branch ||
+    { echo "linux-lagos: branch $branch is not based on $base" >&2; exit 1; }
 
 apply() { # directory, base commit, patch directory
     "$work/../tools/apply-patches.sh" "$work/$1" "$2" "$3"
