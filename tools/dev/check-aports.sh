@@ -72,7 +72,8 @@ addr+=$({ git -C linux-lagos log --format='%ce' $base..$branch
           git -C linux-lagos log --author='@users\.noreply\.github\.com' \
               --format='%ae%n%(trailers:key=Signed-off-by,key=Co-authored-by,valueonly)' $base..$branch; } |
        grep '@' | grep -v '@users\.noreply\.github\.com\|<noreply@anthropic\.com>' || true)
-me=$(git config user.email || true)
+# The global setting: this repository's own may be the public noreply address.
+me=$(git config --global user.email | grep -v '@users\.noreply\.github\.com$' || true)
 [ -z "$me" ] || addr+=$(git -C linux-lagos log --format='%ae %ce %B' $base..$branch | grep -F "$me" || true)
 [ -z "$addr" ] || bad "a personal address would be published: $(wc -l <<< "$addr") line(s)"
 
