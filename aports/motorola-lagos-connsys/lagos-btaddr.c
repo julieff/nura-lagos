@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * lagos-btaddr - give the phone's Bluetooth controller its address.
  *

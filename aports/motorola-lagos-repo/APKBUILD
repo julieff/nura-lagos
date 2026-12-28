@@ -3,10 +3,10 @@
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=motorola-lagos-repo
 pkgver=1
-pkgrel=1
+pkgrel=2
 pkgdesc="Package repository for the Motorola Moto G06 port"
 url="https://github.com/julieff/nura-lagos"
-license="MIT"
+license="GPL-3.0-only"
 arch="noarch"
 options="!check"
 source="

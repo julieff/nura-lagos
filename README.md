@@ -106,4 +106,10 @@ An installed phone already knows this package repository. Once it is published, 
 
 ## Licence
 
-Packaging and tools are MIT ([LICENSE](LICENSE)). The kernel and U-Boot patches keep the licences of the files they change.
+Copyright (C) 2026 julieff
+
+Packaging and tools are free software under the GNU General Public License, version 3 only ([LICENSE](LICENSE)). They come without any warranty. Not covered by it:
+
+- The kernel (GPL-2.0-only) and the U-Boot patches (`patches/u-boot/`) keep the licences of the files they change.
+- The kernel test modules in `tools/connsys/spm-probe/` are GPL-2.0-only, like the kernel they are built for.
+- The firmware files in `aports/firmware-motorola-lagos/` are proprietary and belong to their manufacturers.

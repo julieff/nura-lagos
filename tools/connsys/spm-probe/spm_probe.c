@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Read-only probe of the MT6768 secure firmware's SPM (system power manager)
  * interface. It only asks questions: no suspend, no writes.

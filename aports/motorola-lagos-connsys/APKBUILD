@@ -4,11 +4,11 @@
 maintainer="julieff <julieff@users.noreply.github.com>"
 pkgname=motorola-lagos-connsys
 pkgver=2
-pkgrel=0
+pkgrel=1
 pkgdesc="Wi-Fi/Bluetooth addresses and region for the Motorola Moto G06"
 url="https://github.com/julieff/nura-lagos"
 arch="aarch64"
-license="MIT"
+license="GPL-3.0-only"
 options="!check"
 depends="
 	firmware-motorola-lagos
@@ -43,7 +43,7 @@ package() {
 }
 
 sha512sums="
-95b0f211a5a80b19c1b01724fe49cb54bc7ac3d52ac89cb90729f886e0c4f4b90d566a0112c58551a311d858cdf228d24313b0fdb4089de3b2cec9dc12787070  lagos-btaddr.c
+6c716694b502870e1ca2b9f62a2de7df439711c2da59831fc3a0ab9bb1c630f3aeb17252c459d8fcf6961a9f18bf09edf9849cd66c619399b85e04b53d7278bf  lagos-btaddr.c
 d6c6be76e86c03cd848cce019ff37be7c62fa7f61a7ffc31840c3b6a24a4cc8a3efb14e75b471d9c246fd15410824fe767d242c9d67275028721909cd8f49161  bluetooth-addr
 96d8148ead30e749b7bde363db6300663a785cb35ea987cb73a84b927d744bcc27de9859936113d2bcdd4dd5bbdc0d1b8acc51a57f5c585736fc67eeb916dd16  wifi-addr
 2e968e890d75a9ea99cc1de2abcf879a3f0effce39530f03727e0e07c3cdd86da514f0b9557319f1876861e5c8f69b15a708f3235615cae7cd295db9757cfaae  81-lagos-connsys.rules

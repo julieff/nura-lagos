@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-2.0-only
 /*
  * Experiment: replay the stock MT6768 SPM sleep call sequence from a module.
  * Sequence taken from MediaTek's published GPL kernel (spm/plat_k68,

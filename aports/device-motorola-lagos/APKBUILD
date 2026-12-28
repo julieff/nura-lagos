@@ -4,9 +4,9 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=13
+pkgrel=14
 url="https://github.com/julieff/nura-lagos"
-license="MIT"
+license="GPL-3.0-only"
 arch="aarch64"
 options="!check !archcheck"
 depends="
