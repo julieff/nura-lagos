@@ -64,6 +64,8 @@ The packages are signed. The committed public key is ours, and only we have the 
     tools/nura-setup.sh           # once; uses sudo
     tools/nura-build.sh           # uses sudo; asks for the phone's login password
 
+`tools/nura-packages.sh` builds and signs only the packages, into `work/nura/packages`; `nura-build.sh` runs it first.
+
 If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/dev/check-image.sh` and `tools/dev/check-nura.sh` expect.
 
 The kernel source is packed from `linux-lagos` with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.

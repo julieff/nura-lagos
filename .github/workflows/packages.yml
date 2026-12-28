@@ -1,0 +1,65 @@
+name: Packages
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    environment: packages    # holds the signing key
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the kernel commit named in the package
+        run: |
+          commit=$(sed -n 's/^_commit="\(.*\)"/\1/p' aports/linux-julieff-lagos/APKBUILD)
+          git init -q linux-lagos
+          git -C linux-lagos fetch -q --depth 1 https://github.com/julieff/linux-lagos.git "$commit"
+
+      - name: Install pmbootstrap
+        run: |
+          sudo apt-get update
+          tools/nura-setup.sh
+
+      - name: Restore the signing key
+        env:
+          KEY: ${{ secrets.NURA_SIGNING_KEY }}
+        run: |
+          mkdir -p work/keys
+          (umask 077; printf '%s\n' "$KEY" > work/keys/nura-lagos.rsa)
+
+      - name: Build
+        run: tools/nura-packages.sh
+
+      - name: Show the log if it failed
+        if: failure()
+        run: tail -n 200 work/nura/build.log || true
+
+      - name: Check that the kernel fits U-Boot
+        run: |
+          for apk in work/nura/packages/edge/aarch64/linux-*.apk; do
+            tar -xzOf "$apk" --ignore-zeros boot/vmlinuz > /tmp/vmlinuz || true
+            tools/dev/check-kernel-size.sh /tmp/vmlinuz
+          done
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: work/nura/packages
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
