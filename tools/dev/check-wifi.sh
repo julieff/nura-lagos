@@ -164,7 +164,7 @@ t_traffic() { # with this computer, over the local network; checksums must agree
     head -c ${MB:-40}000000 /dev/urandom > $f; sum=$(sha256sum < $f | cut -c1-64)
     p '(nc -l -p 5600 > /tmp/data &); sleep 1; true' >/dev/null
     speed "download" timeout 60 nc -N $ip 5600 < $f
-    [ "$(p 'sleep 1; sha256sum < /tmp/data' | cut -c1-64)" = "$sum" ] || bad "traffic: download damaged or cut short"
+    [ "$(T=40 p 'i=0; while pidof nc > /dev/null && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done; sha256sum < /tmp/data' | cut -c1-64)" = "$sum" ] || bad "traffic: download damaged or cut short"
     p '(nc -l -p 5601 < /tmp/data &); sleep 1; true' >/dev/null
     speed "upload" timeout 60 nc -d $ip 5601 > $f
     [ "$(sha256sum < $f | cut -c1-64)" = "$sum" ] || bad "traffic: upload damaged or cut short"
@@ -233,7 +233,7 @@ t_suspend() { # SLEEP: seconds
 
 # A download goes on in the background until the phone's end closes.
 load() { p '(nc -l -p 5602 > /dev/null &); sleep 1; true' >/dev/null; (timeout ${1:-20} nc -w 3 $(phone_ip) 5602 < /dev/zero > /dev/null 2>&1 &); sleep 2; }
-loaded() { [ "$(p "a=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); sleep 1; b=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); [ \$((b - a)) -gt 1000000 ] && echo yes")" = yes ] || bad "$1: no data was flowing"; }
+loaded() { [ "$(p "a=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); sleep 1; b=\$(cat /sys/class/net/wlan0/statistics/rx_bytes); [ \$((b - a)) -gt ${LOADMIN:-1000000} ] && echo yes")" = yes ] || bad "$1: no data was flowing"; }
 bt_up() { T=40 p 'lagos-btaddr 02:00:00:00:00:01; bt-scan-test up' >/dev/null 2>&1; }
 # back NAME START: the chip was started again and the connection works, within 30 s
 back() {
@@ -310,6 +310,7 @@ t_unbindbusy() { # unbound during a transfer, and during a scan
     leave; up any "join afterwards" 20
 }
 
+leave # a wpa_supplicant left by an earlier run would keep the radio
 for t in ${@:-register unbind nofw power probe}; do
     t_$t
     no_warnings "$t"
