@@ -6,8 +6,11 @@ cd "$(dirname "$0")/.."
 # qemu-user-binfmt runs the phone's arm64 programs during the build; kpartx opens images.
 sudo apt-get install -y qemu-user-binfmt kpartx
 venv=work/pmbootstrap-venv
-[ -x $venv/bin/pmbootstrap ] || {
+# 3.13.1 is the first version that reads Alpine's package index since apk splits
+# long "provides" lists over several lines.
+version=3.13.1
+[ "$($venv/bin/pmbootstrap --version 2>/dev/null)" = $version ] || {
     python3 -m venv $venv
-    $venv/bin/pip install -q git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@3.11.1
+    $venv/bin/pip install -q git+https://gitlab.nura.eco/nura/pmbootstrap.git@$version
 }
 echo "ready: now run tools/nura-build.sh"

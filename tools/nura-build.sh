@@ -23,7 +23,7 @@ pmaports=$out/pmaports
 pmwork=$out/pmbootstrap
 mkdir -p $out
 rm -rf $pmaports $out/export
-git clone -q --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git $pmaports
+git clone -q --depth 1 https://gitlab.nura.eco/nura/pmaports.git $pmaports
 for a in aports/*/; do
     name=$(basename $a)
     found=$(find $pmaports -mindepth 2 -maxdepth 3 -type d -name "$name")
