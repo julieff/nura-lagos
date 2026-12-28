@@ -16,7 +16,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera |
 | Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
 | Touch | Rear light sensor (for the camera) |
-| Vibration, suspend to idle (wakes by power key or alarm) | Fingerprint reader |
+| Vibration, suspend to idle (wakes by power key or alarm) | Unlocking by fingerprint |
 | microSD card (up to UHS SDR104; FAT and exFAT) | GPS, FM radio |
 | Charging (within 0 to 45 C) and battery status | NFC (only in some models) |
 | CPU speed scaling, idle states and temperature limits | Hardware video decoding |
@@ -25,6 +25,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Loudspeaker, headphones | Boot splash (Plymouth is switched off) |
 | Flashlight (tested from a RAM test kernel) | |
 | Rotation, light and proximity sensors (tested from a RAM test kernel) | |
+| Fingerprint reader: saving and checking fingers with fprintd (tested from a RAM test kernel) | |
 | USB devices plugged into the phone (USB 2.0; a USB stick was tested, from a RAM test kernel) | |
 
 The microphone, the earpiece, and updating an installed phone with `apk` are set up but **not tested yet**.
@@ -115,4 +116,5 @@ Packaging and tools are free software under the GNU General Public License, vers
 
 - The kernel (GPL-2.0-only) and the U-Boot patches (`patches/u-boot/`) keep the licences of the files they change.
 - The kernel test modules in `tools/connsys/spm-probe/` are GPL-2.0-only, like the kernel they are built for.
+- `aports/motorola-lagos-fingerprint/` is LGPL-2.1-or-later, like libfprint, which it extends.
 - The firmware files in `aports/firmware-motorola-lagos/` are proprietary and belong to their manufacturers.

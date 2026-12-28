@@ -9,8 +9,8 @@ d=aports/device-motorola-lagos
 [ -f $k/APKBUILD ] && [ -f $d/APKBUILD ] || { echo "FAIL: no aports" >&2; exit 1; }
 [ -f work/pmaports/kconfigcheck.toml ] || { echo "FAIL: no work/pmaports: run tools/fetch-sources.sh" >&2; exit 1; }
 
-# Every source is a file of ours, or the kernel tarball made from the pinned
-# commit, and matches its checksum.
+# Every source is a file of ours, the kernel tarball made from the pinned
+# commit, or a download, and has the right checksum.
 tools/kernel-source.sh || bad "cannot pack the kernel source: run tools/fetch-sources.sh"
 for a in aports/*/; do
     (
@@ -19,6 +19,11 @@ for a in aports/*/; do
         . ./APKBUILD
         n=0
         for f in $source; do
+            case $f in https://*)   # abuild downloads it and compares the checksum
+                grep -qE "^[0-9a-f]{128}  ${f##*/}$" <<< "$sha512sums" ||
+                    { echo "FAIL: $pkgname: no checksum of ${f##*/}" >&2; n=1; }
+                continue ;;
+            esac
             [ -f "$f" ] || f=$OLDPWD/work/distfiles/$f
             want=$(awk -v n="${f##*/}" '$2 == n { print $1 }' <<< "$sha512sums")
             [ -n "$want" ] && [ "$(sha512sum "$f" 2>/dev/null | cut -d' ' -f1)" = "$want" ] ||
@@ -50,8 +55,9 @@ cmdline=$(tr '\n' ' ' < $d/kernel-cmdline.conf)
 # plymouth.enable=0: plymouthd sometimes crashes on quit and greetd then never
 # shows the greeter. mem_sleep_default=s2idle: deep suspend never wakes up
 # (it needs a forced restart), and Phosh suspends after 15 idle minutes.
+# spidev.bufsiz: a picture of the fingerprint reader in one transfer.
 for w in clk_ignore_unused console=tty0 watchdog.handle_boot_enabled=1 watchdog.open_timeout=180 \
-         plymouth.enable=0 -splash mem_sleep_default=s2idle; do
+         plymouth.enable=0 -splash mem_sleep_default=s2idle spidev.bufsiz=16384; do
     [[ " $cmdline " == *" $w "* ]] || bad "command line lacks $w"
 done
 [[ " $cmdline" != *" root="* && " $cmdline" != *" panic="* ]] || bad "command line sets root= or panic="

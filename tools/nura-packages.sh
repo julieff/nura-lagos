@@ -59,7 +59,7 @@ trap 'sudo cat $pmwork/log.txt > $out/build.log 2>/dev/null || true; pmb shutdow
 pmb kconfig check linux-julieff-lagos
 # pmbootstrap's cleanup sometimes finds a chroot's /proc still busy and gives up:
 # shut down and try once more. Packages already built are not built again.
-build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos firmware-motorola-lagos motorola-lagos-repo motorola-lagos-connsys; }
+build() { pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos firmware-motorola-lagos motorola-lagos-repo motorola-lagos-connsys motorola-lagos-fingerprint; }
 build || { sleep 10; pmb shutdown || true; build; }
 
 # Our packages only, with the index pmbootstrap signed.

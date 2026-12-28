@@ -1,0 +1,70 @@
+# The fingerprint reader in the power key (Goodix GF3976). A copy of libfprint
+# with a driver for it, in a folder of its own that only fprintd is pointed to,
+# so that Alpine's libfprint can be updated as usual. It does not change how
+# anyone logs in or unlocks the phone.
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=motorola-lagos-fingerprint
+pkgver=1
+pkgrel=0
+_libfprint=1.94.9
+pkgdesc="Fingerprint reader of the Motorola Moto G06"
+url="https://github.com/julieff/nura-lagos"
+arch="aarch64"
+license="LGPL-2.1-or-later"
+options="!check"
+depends="
+	fprintd
+	linux-julieff-lagos
+"
+makedepends="
+	glib-dev
+	libgudev-dev
+	libgusb-dev
+	linux-headers
+	meson
+"
+source="
+	https://gitlab.freedesktop.org/libfprint/libfprint/-/archive/v$_libfprint/libfprint-v$_libfprint.tar.gz
+	gf3976.patch
+	gf3976.c
+	gf3976-match.c
+	gf3976-match.h
+	fprintd.conf
+"
+builddir="$srcdir/libfprint-v$_libfprint"
+
+prepare() {
+	default_prepare
+	mkdir libfprint/drivers/gf3976
+	cp "$srcdir"/gf3976.c "$srcdir"/gf3976-match.c "$srcdir"/gf3976-match.h \
+		libfprint/drivers/gf3976/
+}
+
+build() {
+	abuild-meson \
+		-Ddrivers=gf3976 \
+		-Dintrospection=false \
+		-Dudev_rules=disabled \
+		-Dudev_hwdb=disabled \
+		-Dgtk-examples=false \
+		-Ddoc=false \
+		-Dinstalled-tests=false \
+		output
+	meson compile -C output fprint-2
+}
+
+package() {
+	install -Dm755 output/libfprint/libfprint-2.so.2.0.0 \
+		"$pkgdir"/usr/lib/motorola-lagos-fingerprint/libfprint-2.so.2
+	install -Dm644 "$srcdir"/fprintd.conf \
+		"$pkgdir"/usr/lib/systemd/system/fprintd.service.d/50-motorola-lagos.conf
+}
+
+sha512sums="
+f8debcc1277e6112ed450c04a40cf6113afd7b38377b3fd259bedb1f553b29db758f3519491940bf9cd4ade0f8e70b68040d5bef4c8dbf5f7c2afc1802086397  libfprint-v1.94.9.tar.gz
+2452fe2767c8458960b0bac1557f2a36df55a38e136b5f4ce0ae883d0e3553d16ff859579355cad9f175b0a886710159f86a92c779433757ded35e16642835c1  gf3976.patch
+0929f244539062475a7926ff789f11485a64624ee48ee22fd371a33922cf1d1f3fa91d2a19369bf6fc3061ee20958bff9736a21d2badc93f034b437c1c017142  gf3976.c
+1364779b649f50f2bcee3aecafc4dbe57f963e78415510162a57b206fb2f2b5b5a55bba76717a8099c98d32ae560d19642bda98a038ac0f9ab7fbede8a607e6f  gf3976-match.c
+802480eda2e3a51645a064f3cddad0ad47e556c71c4650ab23a01a96155f04d984737eb9b0fb0a6be02210d567e4fda016b741313a44c11a5af18654ac1c5dee  gf3976-match.h
+2ae2c3eb3f322c24f46ccbf7e873223f4f55d55953d732af8cc65a1ab465bd060fd8b12c8de6b236da578f26e3d958c4835167db75a6198c3af4e9692a7b50b3  fprintd.conf
+"

@@ -1,0 +1,86 @@
+Add the Goodix GF3976 driver and what it needs from libfprint 1.94.9:
+
+- Find SPI readers without ACPI, by the kernel's name for the device.
+- Keep the chip selected while a long transfer is split. The comparison was
+  the wrong way round, so it never was.
+- Do not pass on an error if there is none.
+
+diff --git a/libfprint/fp-context.c b/libfprint/fp-context.c
+index 70d4062..81aaddb 100644
+--- a/libfprint/fp-context.c
++++ b/libfprint/fp-context.c
+@@ -499,9 +499,13 @@ fp_context_enumerate (FpContext *context)
+                 for (matched_spidev = spidev_devices; matched_spidev; matched_spidev = matched_spidev->next)
+                   {
+                     const gchar * sysfs = g_udev_device_get_sysfs_path (matched_spidev->data);
+-                    if (!sysfs)
+-                      continue;
+-                    if (strstr (sysfs, entry->spi_acpi_id))
++                    g_autoptr(GUdevDevice) parent = g_udev_device_get_parent_with_subsystem (matched_spidev->data, "spi", NULL);
++                    const gchar * modalias = parent ? g_udev_device_get_property (parent, "MODALIAS") : NULL;
++
++                    if (sysfs && strstr (sysfs, entry->spi_acpi_id))
++                      break;
++                    /* Without ACPI, the path does not name the device. */
++                    if (g_strcmp0 (modalias, entry->spi_acpi_id) == 0)
+                       break;
+                   }
+                 /* If match was not found exit */
+diff --git a/libfprint/fpi-spi-transfer.c b/libfprint/fpi-spi-transfer.c
+index f5d2617..fa7b246 100644
+--- a/libfprint/fpi-spi-transfer.c
++++ b/libfprint/fpi-spi-transfer.c
+@@ -360,7 +360,7 @@ transfer_chunk (FpiSpiTransfer *transfer, gsize full_length, gsize *transferred)
+    * on the same bus. In practice, it is hopefully unlikely to be an issue,
+    * but print a message once to help with debugging.
+    */
+-  if (full_length < *transferred + len)
++  if (full_length > *transferred + len)
+     {
+       static gboolean warned = FALSE;
+ 
+@@ -513,7 +513,8 @@ fpi_spi_transfer_submit_sync (FpiSpiTransfer *transfer,
+ 
+   log_transfer (transfer, FALSE, err);
+ 
+-  g_propagate_error (error, err);
++  if (err)
++    g_propagate_error (error, err);
+ 
+   return res;
+ }
+diff --git a/libfprint/meson.build b/libfprint/meson.build
+index 0ca1767..ad78fe5 100644
+--- a/libfprint/meson.build
++++ b/libfprint/meson.build
+@@ -135,6 +135,8 @@ driver_sources = {
+         [ 'drivers/elanmoc/elanmoc.c' ],
+     'elanspi' :
+         [ 'drivers/elanspi.c' ],
++    'gf3976' :
++        [ 'drivers/gf3976/gf3976.c', 'drivers/gf3976/gf3976-match.c' ],
+     'nb1010' :
+         [ 'drivers/nb1010.c' ],
+     'virtual_image' :
+diff --git a/meson.build b/meson.build
+index baafa19..ec5b61d 100644
+--- a/meson.build
++++ b/meson.build
+@@ -147,7 +147,8 @@ default_drivers = [
+ ]
+ 
+ spi_drivers = [
+-    'elanspi'
++    'elanspi',
++    'gf3976',
+ ]
+ 
+ if have_spi
+@@ -211,6 +212,7 @@ driver_helper_mapping = {
+     'aes4000' : [ 'aeslib', 'aes3k' ],
+     'uru4000' : [ 'openssl' ],
+     'elanspi' : [ 'udev' ],
++    'gf3976' : [ 'udev' ],
+     'virtual_image'          : [ 'virtual' ],
+     'virtual_device'         : [ 'virtual' ],
+     'virtual_device_storage' : [ 'virtual' ],
