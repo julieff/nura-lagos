@@ -34,4 +34,4 @@ dpkg-deb -x "$bb" "$work/busybox"
 
 # Upstream Nura packages: the build lays ours over a fresh clone of these.
 [ -d "$work/pmaports/.git" ] ||
-    git clone -q --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$work/pmaports"
+    git clone -q --depth 1 https://gitlab.nura.eco/nura/pmaports.git "$work/pmaports"

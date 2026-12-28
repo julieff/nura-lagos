@@ -1,6 +1,6 @@
 # nura-lagos: Nura on the Motorola Moto G06
 
-Packages, bootloader patches and tools that run [Nura](https://postmarketos.org) (formerly postmarketOS) on the Motorola Moto G06 (codename `lagos`, MediaTek MT6768) with a near-mainline Linux kernel.
+Packages, bootloader patches and tools that run [Nura](https://postmarketos.org) (formerly postmarketOS) on the Motorola Moto G06 (codename `lagos`, MediaTek MT6768) with a near-mainline Linux kernel: Linus' release 7.4 plus patches, in [linux-lagos](https://github.com/julieff/linux-lagos).
 
 **This port was written by an AI (Claude), directed and tested on one phone by `julieff`. It is not affiliated with, endorsed by or supported by Nura, and it is not submitted there, because Nura does not accept AI-written contributions. Please do not ask the Nura project for help with it.**
 
@@ -43,7 +43,10 @@ The stock bootloader starts U-Boot from `boot_b`. U-Boot finds the Nura image in
 
 ## Building
 
-    tools/fetch-sources.sh        # kernel and U-Boot at pinned commits, latest pmaports
+    git clone --filter=blob:none -b lagos-7.4 https://github.com/julieff/linux-lagos.git
+    tools/fetch-sources.sh        # U-Boot at a pinned commit, latest pmaports
+
+The kernel clone is a big download, even without old file versions.
 
 Then U-Boot, built in Docker and packed as `work/uboot-boot.img`:
 
@@ -63,7 +66,7 @@ The packages are signed. The committed public key is ours, and only we have the 
 
 If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/dev/check-image.sh` and `tools/dev/check-nura.sh` expect.
 
-The kernel source is packed from the fetched tree with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.
+The kernel source is packed from `linux-lagos` with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.
 
 ## Installing
 
@@ -99,7 +102,7 @@ An installed phone already knows this package repository. Once it is published, 
 | `linux/` | Kernel configuration fragments |
 | `tools/` | Backup, build and flash scripts |
 | `tools/dev/` | For working on the port: test kernels from RAM, hardware and package checks |
-| `docs/` | Recovery notes, [power and clocks](docs/power-and-clocks.md), design and plans |
+| `docs/` | Recovery notes, [power and clocks](docs/power-and-clocks.md) |
 
 ## Licence
 

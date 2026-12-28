@@ -45,15 +45,11 @@ t=/soc/i2c@1100d000/typec@24
 want "awinic,aw35615 fcs,fusb302" $dtb $t compatible
 want dual $dtb $t/connector data-role
 want dual $dtb $t/connector power-role
-# Either MediaTek's modules own the connectivity chip or our driver does, never both.
-if [ "${CONNSYS:-vendor}" != vendor ]; then
-    want "mediatek,mt6768-btif mediatek,mtk-btif" $dtb /soc/serial@1100c000 compatible
-    want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
-    want okay $dtb /soc/serial@1100c000 status
-    grep -qx CONFIG_MTK_CONSYS=y $b/.config || bad "CONFIG_MTK_CONSYS is not set"
-else
-    want mediatek,btif $dtb /soc/serial@1100c000 compatible
-fi
+# The Wi-Fi/Bluetooth chip.
+want "mediatek,mt6768-btif mediatek,mtk-btif" $dtb /soc/serial@1100c000 compatible
+want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
+want okay $dtb /soc/serial@1100c000 status
+grep -qx CONFIG_MTK_CONSYS=y $b/.config || bad "CONFIG_MTK_CONSYS is not set"
 # What the port puts out: 5 V, 1.2 A, as stock.
 v=/soc/i2c@11004000/charger@1a/regulators/otg-vbus
 want 5000000 $dtb $v regulator-max-microvolt

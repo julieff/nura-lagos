@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 . tools/dev/variant.sh
 extra=
-case "${CONNSYS:-vendor}" in
+case "$CONNSYS" in
 mainline) extra=../linux/connsys-mainline.config ;;
 nura)
     extra="../linux/pmos.config ../linux/connsys-mainline.config ../linux/connsys-nura.config"
@@ -13,7 +13,7 @@ nura)
     cp aports/firmware-motorola-lagos/{soc1_0_*_hdr,WIFI_RAM_CODE_soc1_0_1a_1}.bin work/connsys/extra-firmware/mediatek/mt6768/
     cp /usr/lib/firmware/regulatory.db{,.p7s} work/connsys/extra-firmware/ ;;
 esac
-tools/in-docker.sh env o=/src/$build extra="$extra" variant="${CONNSYS:-vendor}" bash -ec '
+tools/in-docker.sh env o=/src/$build extra="$extra" variant="$CONNSYS" bash -ec '
     export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     mkdir -p $o
     cd linux-lagos

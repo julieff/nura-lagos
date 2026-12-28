@@ -13,7 +13,7 @@ image. Read this before continuing either one.
 - The charger driver is active in the RAM image: do not leave it charging
   unattended, and remind the user before each test.
 - Never assume the phone's state; ask. Do not retry a ping after "it rebooted".
-- Loop: `tools/dev/build-kernel.sh`, `tools/dev/build-connsys-all.sh`,
+- Loop: `tools/dev/build-kernel.sh`,
   `tools/dev/mkboot-linux.sh` (env `CMDLINE=` and `OUT=` override), then
   `tools/dev/boot-linux.sh`, shell with `tools/dev/phone-sh.py 'cmd'`.
 - Moving a module to the phone: `python3 -m http.server 8765 --bind <host ip>`
@@ -60,6 +60,10 @@ registers (base `0x10006000`), restore. The only SPM setup at boot is
 3 = LP3 1866); this phone's DRAM type is unknown.
 
 ### Findings on this phone
+- The modules in `tools/connsys/spm-probe` build against the kernel that
+  `tools/dev/build-kernel.sh` just built (same source, or the headers don't match):
+  `tools/in-docker.sh make -C linux-lagos O=/src/work/build-connsys ARCH=arm64
+  CROSS_COMPILE=aarch64-linux-gnu- M=/src/tools/connsys/spm-probe modules`.
 - `tools/connsys/spm-probe/spm_probe.c` (read-only): ATF implements the calls.
   `FIRMWARE_STATUS` = 2 (loaded and running), default suspend `wake_src` =
   `0x0e87ddef` (includes the timer), pcm flags/timer = 0, an unknown SMC
@@ -90,52 +94,33 @@ registers (base `0x10006000`), restore. The only SPM setup at boot is
 
 **Goal:** let the kernel switch off clocks nobody uses (less idle power).
 **Status:** `clk_ignore_unused` stays in `aports/device-motorola-lagos/kernel-cmdline.conf`
-(and `check-aports.sh` requires it). Without it the connectivity bring-up
-resets the phone. `pd_ignore_unused` is already gone (RAM-tested, works).
+(and `check-aports.sh` requires it). `pd_ignore_unused` is already gone
+(RAM-tested, works).
 
-### Method
-- List of clocks the sweep disables: boot an image with
-  `CMDLINE="console=tty0 trace_event=clk:clk_disable,clk:clk_unprepare"`,
-  mount tracefs, read the trace. Result saved in `work/clk-disabled.txt`
-  (160 names: 77 infra gates, 15 PLL/divider, about 29 muxes, the rest
-  camera/audio/video). Regenerate it if the file is gone.
-- Helper module `tools/connsys/spm-probe/clk_keep_main.c` (built as
-  `clk_keep2`): scans the three clock providers (infracfg-ao, topckgen,
-  apmixedsys) by index, claims (prepare+enable) every clock whose name is in
-  `only=` (default: the list above) and not in `skip=`. Build with
-  `MOD=spm-probe tools/dev/build-connsys.sh`.
-- `tools/dev/clk-trial.sh` (env `ONLY=`, `SKIP=`): on a fresh boot of an
-  image **without** `clk_ignore_unused`, loads `clk_keep2`, brings up WMT once
-  (btif_drv, wmt_drv, wmtdetect hwinit/setid/moduleinit, `wmtlaunch -h -1`)
-  and prints the result. A reset means "not enough clocks".
-- Build the experiment image with
-  `CMDLINE="console=tty0" tools/dev/mkboot-linux.sh`; **rebuild the default
-  image afterwards** (`tools/dev/mkboot-linux.sh`) so later tests keep
-  `clk_ignore_unused`.
+All trials so far were made with MediaTek's own Wi-Fi/Bluetooth drivers, which
+the port no longer uses. Without the flag their start-up reset the phone, unless
+a helper module held the clocks:
 
-### Results (each trial needs a full power-off first)
-| Claimed | Result |
+| Held | Result |
 |---|---|
-| nothing (image without the flag, left idle for several minutes) | the phone rebooted itself; cause not known (clock sweep or the RAM image's own watchdog) |
-| all 121 non-camera/video clocks | WMT up, chip info read, no reset |
-| 77 infra gates | WMT power on fails, chip id reads 0, no reset |
+| nothing (left idle for several minutes) | the phone rebooted itself; cause not known (clock sweep or the RAM image's own watchdog) |
+| all 121 non-camera/video clocks | chip up, no reset |
+| 77 infra gates | chip does not start, no reset |
 | infra + 15 PLL/divider clocks | phone resets |
 | infra + PLL + 13 system muxes (atb scp sspm uart spi i2c pwm ulposc dxcc aes disp_pwm md2_26m md2_32k) | phone resets |
 
-So the needed clock(s) are among the remaining 55: audio (`aud_*`,
-`audio_sel`), storage (`msdc*_sel`, `ufs_sap`), `mfg_sel`, the MIPI clocks
-(`mipi*_csr_*`) and the camera/image/video group (those sit in power domains
-that are off anyway, so they are unlikely).
-
 ### Next trial
-Previous set + `aud_*` + `audio_sel` + `mfg_sel` + `msdc*_sel` + `ufs_sap` +
-`mipi*`. If it passes, halve it; if it resets, the answer is in the
-camera/video group. Then claim the found clocks properly (vendor driver or
-device tree), remove `clk_ignore_unused` from the command line and the
-`check-aports.sh` / `check-image.sh` requirements, test on the installed
-image. The consys DT node has no `clocks` at all; the vendor platform file
-asks for a clock `conn` (power domain), see
-`vendor/mediatek/connectivity/common/common_main/platform/mt6768.c`.
+With the drivers in the kernel now, from a full power-off:
+- Build an image without the flag, `CMDLINE="console=tty0" tools/dev/mkboot-linux.sh`,
+  and run `tools/dev/check-connsys-boot.sh`. **Rebuild the default image
+  afterwards**, so later tests keep the flag.
+- If it resets, list what the sweep switches off:
+  `CMDLINE="console=tty0 trace_event=clk:clk_disable,clk:clk_unprepare"`, mount
+  tracefs, read the trace. The clock is probably among audio (`aud_*`,
+  `audio_sel`), storage (`msdc*_sel`, `ufs_sap`), `mfg_sel`, the MIPI clocks
+  (`mipi*_csr_*`) and the camera/image/video group.
+- Have the driver that needs the clock claim it through the device tree, then
+  drop the flag from the command line, `check-aports.sh` and `check-image.sh`.
 
 ### Is it worth it?
 The saving is unmeasured. `tools/dev/measure-power.sh <phone wifi ip> [seconds]`

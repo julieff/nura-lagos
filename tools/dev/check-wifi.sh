@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phone test of Wi-Fi on mainline's mt76 (kernel branch lagos-connsys-wifi), in
+# Phone test of Wi-Fi on mainline's mt76, in
 # the test image booted from RAM. Usage: check-wifi.sh [CHECK...]
 # Prints counts only: no network names, no addresses.
 # Not in the default set, as they need wifi-join.sh: join traffic rejoin badpass
