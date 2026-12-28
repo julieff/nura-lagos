@@ -24,7 +24,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Wi-Fi, Bluetooth (with audio) | Headset buttons, call audio over Bluetooth |
 | Loudspeaker, headphones | Boot splash (Plymouth is switched off) |
 | Flashlight (tested from a RAM test kernel) | |
-| Rotation, light and proximity sensors (tested from a RAM test kernel, not in the packages yet) | |
+| Rotation, light and proximity sensors (tested from a RAM test kernel) | |
 | USB devices plugged into the phone (USB 2.0; a USB stick was tested, from a RAM test kernel) | |
 
 The microphone, the earpiece, and updating an installed phone with `apk` are set up but **not tested yet**.
