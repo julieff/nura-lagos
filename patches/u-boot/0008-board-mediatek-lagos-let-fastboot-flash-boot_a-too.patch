@@ -1,0 +1,29 @@
+From 1fcdcb9e2c353e902efb862d3b24b9dca59fbc1c Mon Sep 17 00:00:00 2001
+From: julieff <julieff@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 12:26:44 +0100
+Subject: [PATCH] board: mediatek: lagos: let fastboot flash boot_a too
+
+U-Boot lives in the boot partition of the slot the phone runs from, and
+some phones run from slot a.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ configs/lagos_defconfig | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/configs/lagos_defconfig b/configs/lagos_defconfig
+index 674dd902..d4f57fd7 100644
+--- a/configs/lagos_defconfig
++++ b/configs/lagos_defconfig
+@@ -127,7 +127,7 @@ CONFIG_FASTBOOT_FLASH=y
+ CONFIG_FASTBOOT_FLASH_MMC=y
+ CONFIG_FASTBOOT_FLASH_MMC_DEV=0
+ # Nura and U-Boot itself, nothing else (see check-uboot.sh).
+-CONFIG_FASTBOOT_MMC_PARTITIONS="boot_b userdata"
++CONFIG_FASTBOOT_MMC_PARTITIONS="boot_a boot_b userdata"
+ # CONFIG_MMC_HW_PARTITIONING is not set
+ # CONFIG_SUPPORT_EMMC_BOOT is not set
+ # CONFIG_SUPPORT_EMMC_RPMB is not set
+-- 
+2.55.0
+

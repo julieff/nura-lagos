@@ -3,7 +3,11 @@
 # Usage: read-part.sh <partition> <outfile>
 set -euo pipefail
 . "$(dirname "$0")/../download-mode.sh"
-[ $# = 2 ] || { echo "usage: read-part.sh <partition> <outfile>" >&2; exit 2; }
+[ $# = 2 ] || {
+    echo "usage: read-part.sh <partition> <outfile>" >&2
+    exit 2
+}
+
 out=$(realpath -m "$2")
 tmp=$out.part
 rm -f "$tmp"

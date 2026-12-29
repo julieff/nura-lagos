@@ -1,5 +1,7 @@
 # Recovery (lagos)
 
+This page was written on a phone that runs from slot `b`. **If yours runs from slot `a`, read `boot_a` for `boot_b`, and give `a` instead of `b` to `flash-boot.sh`.** [install.md](install.md#between-the-stages-find-the-slot-save-the-boot-partition) shows how to find out.
+
 ## If the phone does not start or does nothing
 This works whatever `boot_b` contains, because it uses the preloader, which we never write.
 
@@ -28,8 +30,8 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
     ef4918b7a97aa9656612c91a3a546025db380116bcee021f614091fef2f626aa  bin/preloader_lagos.bin
 
 ## Do not
-- Run `tanuki.sh`: it erases the preloader.
-- Run `fastboot set_active a`: slot A's preloader and firmware are stale and untested. If it was ever done, `fastboot set_active b` goes back.
+- Run `tanuki.sh` on a phone that is already unlocked: it erases the preloader. Unlocking a new phone is in [install.md](install.md).
+- Change the slot with `fastboot set_active`: the other slot's firmware may be stale (on the first test phone, slot `a` is). If it was ever done, set the old slot again.
 - Use `lamulg.bin` with a preloader present: it is rejected (status 7024).
 
 ## What is installed now
@@ -38,13 +40,13 @@ The tools come from the unlock package in `tanuki-lagos-v1.1.0/`, which is **not
 - `fastboot oem run:"<command>"` runs a U-Boot command, `fastboot oem console` prints the output.
 - `fastboot oem run:"reset"` restarts it.
 - `fastboot flash userdata <image>` writes Nura (raw or sparse; images larger than the 256 MiB buffer are sent in sparse pieces). `fastboot reboot` restarts it.
-- Only `fastboot flash` and `fastboot erase` write the eMMC, and only `boot_b` and `userdata`; no U-Boot command does. This is not a security boundary: `fastboot stage` plus `go` or `booti` runs any code. (The U-Boot in `work/known-good/` predates this and cannot flash.)
+- Only `fastboot flash` and `fastboot erase` write the eMMC, and only `boot_a`, `boot_b` and `userdata`; no U-Boot command does. This is not a security boundary: `fastboot stage` plus `go` or `booti` runs any code. (The U-Boot in `work/known-good/` predates this and cannot flash.)
 - Do not use `fastboot reboot bootloader` from U-Boot (expected to fail); for LK fastboot use the key combo.
 
-To write `boot_b` without touching the phone, from U-Boot or Android:
+To write the boot partition (the script tells you when to switch the phone off and when to plug it in):
 
-    tools/flash-boot.sh work/uboot-boot.img   # install U-Boot
-    tools/flash-boot.sh backup/boot_b.img     # back to Android
+    tools/flash-boot.sh work/uboot-boot.img b   # install U-Boot
+    tools/flash-boot.sh backup/boot_b.img b     # back to Android
 
 Both directions were run on this phone: Android booted and matched the backup, then U-Boot came up in fastboot.
 
@@ -61,7 +63,7 @@ After it boots, `tools/dev/check-nura.sh` checks the system over USB.
 
 The build must use a user interface (`UI=phosh`, the default, or `UI=console`): with `ui = none` the system runs OpenRC, nothing feeds the watchdog, and the phone resets every 3 minutes. If that happens, hold volume up at the next restart to stay in fastboot.
 
-Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img`) **and then a factory reset**, because `userdata` no longer holds Android's data.
+Going back to Android takes `boot_b` (`tools/flash-boot.sh backup/boot_b.img b`) **and then a factory reset**, because `userdata` no longer holds Android's data.
 
 ## Battery and charging
 - Battery level, voltage, current and temperature: `/sys/class/power_supply/mt6358-battery/`. Positive current is charging.
@@ -82,8 +84,8 @@ With the phone in U-Boot's fastboot (hold volume up while U-Boot starts):
 
 The current U-Boot boots Nura by itself after a restart. For many runs without touching buttons, install the U-Boot that stays in fastboot, and put the current one back afterwards. It is a local file, not in git:
 
-    tools/flash-boot.sh work/known-good/uboot-boot-phase2.img   # stays in fastboot
-    tools/flash-boot.sh work/uboot-boot.img                     # boots Nura again
+    tools/flash-boot.sh work/known-good/uboot-boot-phase2.img b   # stays in fastboot
+    tools/flash-boot.sh work/uboot-boot.img b                     # boots Nura again
 
 The ways back to U-Boot, none needing a button:
 

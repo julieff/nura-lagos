@@ -1,4 +1,4 @@
-# nura-lagos: Nura on the Motorola Moto G06
+# Nura on the Motorola Moto G06
 
 Packages, bootloader patches and tools that run [Nura](https://postmarketos.org) (formerly postmarketOS) on the Motorola Moto G06 (codename `lagos`, MediaTek MT6768) with a near-mainline Linux kernel: Linus' release 7.4 plus patches, in [linux-lagos](https://github.com/julieff/linux-lagos).
 
@@ -34,18 +34,17 @@ The touchscreen firmware is Motorola's, copied from the phone, and ships in the 
 
 ## How it boots
 
-The stock bootloader starts U-Boot from `boot_b`. U-Boot finds the Nura image inside `userdata` and boots it. Hold **volume up** while U-Boot says so to stay in its fastboot mode instead.
+The stock bootloader starts U-Boot from the boot partition of the slot the phone runs from (`boot_a` or `boot_b`). U-Boot finds the Nura image inside `userdata` and boots it. Hold **volume up** while U-Boot says so to stay in its fastboot mode instead.
 
 ## What you need
 
-- A Moto G06 with an unlocked bootloader. Unlocking is not covered here.
-- A backup of your phone's partitions, above all your own `boot_b`. `tools/backup.sh` makes one from rooted Android.
+- A Moto G06 with an unlocked bootloader. [docs/install.md](docs/install.md) explains unlocking and the whole installation step by step.
+- A backup of your phone's partitions, above all your own `boot_a` and `boot_b`. `tools/backup.sh` makes one from rooted Android.
 - The MediaTek download-mode files listed with their checksums in [docs/recovery.md](docs/recovery.md). They are not in this repository.
 - A Linux computer with Docker, Python 3, `git`, `curl`, `openssl`, `adb` and `fastboot`. The scripts were run on Ubuntu.
 
 ## Building
 
-    git clone --filter=blob:none -b lagos-7.4 https://github.com/julieff/linux-lagos.git
     tools/fetch-sources.sh        # U-Boot at a pinned commit, latest pmaports
 
 The kernel clone is a big download, even without old file versions.
@@ -56,40 +55,20 @@ Then U-Boot, built in Docker and packed as `work/uboot-boot.img`:
     gzip -n9c work/build-lagos/u-boot.bin > work/u-boot.bin.gz
     tools/in-docker.sh mkbootimg --header_version 4 --kernel work/u-boot.bin.gz -o work/uboot-boot.img
 
-U-Boot is the part that can write the phone's storage, so check a build you changed with `tools/dev/check-uboot.sh` before you flash it.
 
-The packages are signed. The committed public key is ours, and only we have the private half. To build your own, delete `aports/motorola-lagos-repo/nura-lagos.rsa.pub`, change the address in `motorola-lagos.list` to your own repository (or one that does not exist), then:
-
-    tools/nura-key.sh             # your signing key, in work/keys: keep a copy;
-                                  # also updates the APKBUILD checksums
-    mkdir -p work/ssh && ssh-keygen -t ed25519 -f work/ssh/id_ed25519
-    tools/nura-setup.sh           # once; uses sudo
-    tools/nura-build.sh           # uses sudo; asks for the phone's login password
-
-`tools/nura-packages.sh` builds and signs only the packages, into `work/nura/packages`; `nura-build.sh` runs it first.
-
-If you change the repository address, also raise `pkgrel` in `aports/motorola-lagos-repo/APKBUILD`, and change the address that `tools/dev/check-image.sh` and `tools/dev/check-nura.sh` expect.
-
-The kernel source is packed from `linux-lagos` with `git archive`, and checked against the checksum in its APKBUILD. If your `git` or `gzip` packs it differently, the build stops on that checksum; update that line.
 
 ## Installing
 
-Once, U-Boot goes into `boot_b` through MediaTek's download mode (the stock bootloader's fastboot refuses unsigned images):
+This is the short version, for a phone that is already unlocked and backed up. The full guide is [docs/install.md](docs/install.md).
 
-    tools/flash-boot.sh work/uboot-boot.img               # U-Boot into boot_b
+Once, U-Boot goes into the boot partition of the running slot through MediaTek's download mode (the stock bootloader's fastboot refuses unsigned images):
+
+    tools/flash-boot.sh work/uboot-boot.img               # then follow what it says
 
 From then on an image is flashed with plain fastboot. Power on holding **volume up**, so U-Boot stays in fastboot, then:
 
     fastboot flash userdata motorola-lagos.img            # ERASES userdata
     fastboot reboot
-
-U-Boot's fastboot writes only `boot_b` and `userdata`; it refuses every other partition.
-
-The first boot shows the Phosh login. After it boots, you can also connect the USB cable and log in:
-
-    ssh user@172.16.42.1
-
-Going back to Android, and getting out of a phone that does not start, are described in [docs/recovery.md](docs/recovery.md).
 
 ## Updating
 
@@ -106,7 +85,7 @@ An installed phone already knows this package repository, so updating is (not te
 | `linux/` | Kernel configuration fragments |
 | `tools/` | Backup, build and flash scripts |
 | `tools/dev/` | For working on the port: test kernels from RAM, hardware and package checks |
-| `docs/` | Recovery notes, [power and clocks](docs/power-and-clocks.md) |
+| `docs/` | [Installation guide](docs/install.md), [recovery notes](docs/recovery.md), [power and clocks](docs/power-and-clocks.md) |
 
 ## Licence
 

@@ -8,14 +8,15 @@ for logging in, sudo or the PIN: after LIMIT refused touches, or while the
 password store is still closed (first login), only the PIN works.
 Phosh is getting this itself: https://gitlab.gnome.org/World/Phosh/phosh/-/merge_requests/2026
 """
+
 import os
 import signal
 import sys
 
 from gi.repository import Gio, GLib
 
-LIMIT = 5           # refused touches until only the PIN works
-MAX_ERRORS = 3      # failed starts of the reader until the screen comes on again
+LIMIT = 5  # refused touches until only the PIN works
+MAX_ERRORS = 3  # failed starts of the reader until the screen comes on again
 RETRY_MS = 1000
 # Strength and milliseconds. The usual feedback for keys is too short to feel here.
 BUZZ_MATCH = [(1.0, 100)]
@@ -35,8 +36,9 @@ def log(text):
 
 
 def call(bus, name, path, interface, method, args=None, timeout=5000):
-    return bus.call_sync(name, path, interface, method, args, None,
-                         Gio.DBusCallFlags.NONE, timeout, None).unpack()
+    return bus.call_sync(
+        name, path, interface, method, args, None, Gio.DBusCallFlags.NONE, timeout, None
+    ).unpack()
 
 
 def get(bus, name, path, interface, prop):
@@ -65,27 +67,47 @@ class Unlocker:
         self.system = Gio.bus_get_sync(Gio.BusType.SYSTEM)
         self.user = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.refused = Refused()
-        self.device = None      # claimed
-        self.status_id = 0      # and checking touches
+        self.device = None  # claimed
+        self.status_id = 0  # and checking touches
         self.errors = 0
         self.retry_id = 0
 
-        user = call(self.system, LOGIN, "/org/freedesktop/login1", LOGIN + ".Manager",
-                    "GetUser", GLib.Variant("(u)", (os.getuid(),)))[0]
+        user = call(
+            self.system,
+            LOGIN,
+            "/org/freedesktop/login1",
+            LOGIN + ".Manager",
+            "GetUser",
+            GLib.Variant("(u)", (os.getuid(),)),
+        )[0]
         self.session = get(self.system, LOGIN, user, LOGIN + ".User", "Display")[1]
         if get(self.system, LOGIN, self.session, SESSION, "Type") not in ("wayland", "x11"):
             sys.exit("no graphical session")
         if get(self.system, LOGIN, self.session, SESSION, "Class") != "user":
-            sys.exit(0)         # the login screen: always the password
+            sys.exit(0)  # the login screen: always the password
 
         none = Gio.DBusSignalFlags.NONE
-        self.system.signal_subscribe(LOGIN, PROPERTIES, "PropertiesChanged", self.session,
-                                     SESSION, none, lambda *a: self.update())
-        self.user.signal_subscribe(SAVER[0], SAVER[2], "ActiveChanged", SAVER[1], None,
-                                   none, self.on_screen)
-        self.system.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus",
-                                     "NameOwnerChanged", "/org/freedesktop/DBus", FPRINT,
-                                     none, self.on_fprintd)
+        self.system.signal_subscribe(
+            LOGIN,
+            PROPERTIES,
+            "PropertiesChanged",
+            self.session,
+            SESSION,
+            none,
+            lambda *a: self.update(),
+        )
+        self.user.signal_subscribe(
+            SAVER[0], SAVER[2], "ActiveChanged", SAVER[1], None, none, self.on_screen
+        )
+        self.system.signal_subscribe(
+            "org.freedesktop.DBus",
+            "org.freedesktop.DBus",
+            "NameOwnerChanged",
+            "/org/freedesktop/DBus",
+            FPRINT,
+            none,
+            self.on_fprintd,
+        )
         self.update()
 
     # ---- may a finger unlock now? ----
@@ -96,13 +118,19 @@ class Unlocker:
     def allowed(self):
         """Asked anew each time, and no whenever something does not answer."""
         try:
-            return (self.locked() and
-                    get(self.system, LOGIN, self.session, SESSION, "Active") and
-                    not call(self.user, *SAVER, "GetActive")[0] and
-                    self.refused.read() < LIMIT and
-                    not get(self.user, "org.freedesktop.secrets",
-                            "/org/freedesktop/secrets/aliases/default",
-                            "org.freedesktop.Secret.Collection", "Locked"))
+            return (
+                self.locked()
+                and get(self.system, LOGIN, self.session, SESSION, "Active")
+                and not call(self.user, *SAVER, "GetActive")[0]
+                and self.refused.read() < LIMIT
+                and not get(
+                    self.user,
+                    "org.freedesktop.secrets",
+                    "/org/freedesktop/secrets/aliases/default",
+                    "org.freedesktop.Secret.Collection",
+                    "Locked",
+                )
+            )
         except GLib.Error as e:
             log(f"Not now: {e.message}")
             return False
@@ -138,16 +166,23 @@ class Unlocker:
 
     def start(self):
         try:
-            path = call(self.system, FPRINT, "/net/reactivated/Fprint/Manager",
-                        FPRINT + ".Manager", "GetDefaultDevice", timeout=15000)[0]
-            call(self.system, FPRINT, path, DEVICE, "ListEnrolledFingers",
-                 GLib.Variant("(s)", ("",)))
+            path = call(
+                self.system,
+                FPRINT,
+                "/net/reactivated/Fprint/Manager",
+                FPRINT + ".Manager",
+                "GetDefaultDevice",
+                timeout=15000,
+            )[0]
+            call(
+                self.system, FPRINT, path, DEVICE, "ListEnrolledFingers", GLib.Variant("(s)", ("",))
+            )
             call(self.system, FPRINT, path, DEVICE, "Claim", GLib.Variant("(s)", ("",)), 15000)
             self.device = path
             self.check()
         except GLib.Error as e:
             if "NoEnrolledPrints" in (Gio.DBusError.get_remote_error(e) or ""):
-                self.errors = MAX_ERRORS    # look again when the screen comes on
+                self.errors = MAX_ERRORS  # look again when the screen comes on
                 return
             log(f"The reader does not start: {e.message}")
             self.stop()
@@ -155,8 +190,14 @@ class Unlocker:
 
     def check(self):
         self.status_id = self.system.signal_subscribe(
-            FPRINT, DEVICE, "VerifyStatus", self.device, None,
-            Gio.DBusSignalFlags.NONE, self.on_status)
+            FPRINT,
+            DEVICE,
+            "VerifyStatus",
+            self.device,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            self.on_status,
+        )
         self.fprint("VerifyStart", GLib.Variant("(s)", ("any",)))
 
     def end_check(self):
@@ -200,7 +241,7 @@ class Unlocker:
     def on_status(self, *args):
         result, done = args[5].unpack()
         if not done:
-            return              # "touch again": fprintd goes on by itself
+            return  # "touch again": fprintd goes on by itself
         if result == "verify-match":
             if self.allowed():
                 log("Unlocked")
@@ -231,10 +272,18 @@ class Unlocker:
             self.failed()
 
     def buzz(self, pattern):
-        self.user.call("org.sigxcpu.Feedback", "/org/sigxcpu/Feedback",
-                       "org.sigxcpu.Feedback.Haptic", "Vibrate",
-                       GLib.Variant("(sa(du))", ("motorola-lagos-fingerprint", pattern)),
-                       None, Gio.DBusCallFlags.NONE, 1000, None, None)
+        self.user.call(
+            "org.sigxcpu.Feedback",
+            "/org/sigxcpu/Feedback",
+            "org.sigxcpu.Feedback.Haptic",
+            "Vibrate",
+            GLib.Variant("(sa(du))", ("motorola-lagos-fingerprint", pattern)),
+            None,
+            Gio.DBusCallFlags.NONE,
+            1000,
+            None,
+            None,
+        )
 
 
 def main():

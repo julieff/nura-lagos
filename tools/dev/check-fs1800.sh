@@ -6,7 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 fw=work/firmware/spk-fs1800.bin
-[ -f $fw ] || { echo "FAIL: $fw is missing" >&2; exit 1; }
+[ -f $fw ] || {
+    echo "FAIL: $fw is missing" >&2
+    exit 1
+}
+
 mkdir -p work/fs1800
 python3 - "$fw" <<'PY'
 import sys
@@ -25,10 +29,22 @@ typedef uint8_t u8; typedef uint16_t u16;
 struct firmware { const u8 *data; size_t size; };
 struct fs1800 { const struct firmware *fw; void *regmap; void *dev; const char *fw_name; };
 static u16 get_unaligned_le16(const u8 *p) { return p[0] | p[1] << 8; }
-static u16 crc16(u16 c, const u8 *p, size_t n) { while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1; } return c; }
+static u16 crc16(u16 c, const u8 *p, size_t n)
+{
+	while (n--) {
+		c ^= *p++;
+		for (int i = 0; i < 8; i++)
+			c = c & 1 ? (c >> 1) ^ 0xa001 : c >> 1;
+	}
+	return c;
+}
 #define dev_err(d, ...) printf(__VA_ARGS__)
 static struct firmware the_fw;
-static int request_firmware(const struct firmware **fw, const char *n, void *d) { *fw = &the_fw; return 0; }
+static int request_firmware(const struct firmware **fw, const char *n, void *d)
+{
+	*fw = &the_fw;
+	return 0;
+}
 static void release_firmware(const struct firmware *fw) {}
 static int writes;
 static int regmap_write(void *m, int r, int v) { writes++; return 0; }
@@ -61,4 +77,5 @@ int main(void) {
 ''' % sys.argv[1]
 open('work/fs1800/parser.c', 'w').write(pre + defs + body + main)
 PY
-tools/in-docker.sh sh -c 'gcc -Wall -Wno-unused -o work/fs1800/parser work/fs1800/parser.c && work/fs1800/parser'
+tools/in-docker.sh sh -c '
+    gcc -Wall -Wno-unused -o work/fs1800/parser work/fs1800/parser.c && work/fs1800/parser'

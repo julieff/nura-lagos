@@ -6,18 +6,21 @@ cd "$(dirname "$0")/../.."
 . tools/dev/variant.sh
 extra=
 case "$CONNSYS" in
-mainline) extra=../linux/connsys-mainline.config ;;
-nura)
-    extra="../linux/pmos.config ../linux/connsys-mainline.config ../linux/connsys-nura.config"
-    mkdir -p work/connsys/extra-firmware/mediatek/mt6768
-    cp aports/firmware-motorola-lagos/{soc1_0_*_hdr,WIFI_RAM_CODE_soc1_0_1a_1}.bin work/connsys/extra-firmware/mediatek/mt6768/
-    cp /usr/lib/firmware/regulatory.db{,.p7s} work/connsys/extra-firmware/ ;;
+    mainline) extra=../linux/connsys-mainline.config ;;
+    nura)
+        extra="../linux/pmos.config ../linux/connsys-mainline.config ../linux/connsys-nura.config"
+        mkdir -p work/connsys/extra-firmware/mediatek/mt6768
+        cp aports/firmware-motorola-lagos/{soc1_0_*_hdr,WIFI_RAM_CODE_soc1_0_1a_1}.bin \
+            work/connsys/extra-firmware/mediatek/mt6768/
+        cp /usr/lib/firmware/regulatory.db{,.p7s} work/connsys/extra-firmware/
+        ;;
 esac
 tools/in-docker.sh env o=/src/$build extra="$extra" variant="$CONNSYS" bash -ec '
     export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     mkdir -p $o
     cd linux-lagos
-    scripts/kconfig/merge_config.sh -m -O $o arch/arm64/configs/mt6768_defconfig ../linux/lagos.config $extra > $o/merge.log
+    scripts/kconfig/merge_config.sh -m -O $o \
+        arch/arm64/configs/mt6768_defconfig ../linux/lagos.config $extra > $o/merge.log
     make O=$o olddefconfig
     t=
     if [ $variant = nura ]; then

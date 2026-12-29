@@ -6,10 +6,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=$(sed -n 's/^_commit="\(.*\)"/\1/p' aports/linux-julieff-lagos/APKBUILD)
-f=work/distfiles/linux-lagos-$commit.tar.gz
-[ -f $f ] && exit 0
-[ -d linux-lagos/.git ] || { echo "no linux-lagos repository: see tools/fetch-sources.sh" >&2; exit 1; }
-git -C linux-lagos cat-file -e "$commit^{commit}" || { echo "linux-lagos has no commit $commit" >&2; exit 1; }
+tarball=work/distfiles/linux-lagos-$commit.tar.gz
+[ -f $tarball ] && exit 0
+[ -d linux-lagos/.git ] || {
+    echo "no linux-lagos repository: see tools/fetch-sources.sh" >&2
+    exit 1
+}
+
+git -C linux-lagos cat-file -e "$commit^{commit}" || {
+    echo "linux-lagos has no commit $commit" >&2
+    exit 1
+}
+
 mkdir -p work/distfiles
-git -C linux-lagos archive --format=tar --prefix=linux-lagos-$commit/ $commit | gzip -n -6 > $f.part
-mv $f.part $f
+git -C linux-lagos archive --format=tar --prefix=linux-lagos-$commit/ $commit | gzip -n -6 >$tarball.part
+mv $tarball.part $tarball
