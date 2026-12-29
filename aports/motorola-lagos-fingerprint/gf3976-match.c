@@ -311,6 +311,8 @@ typedef struct
   const gint8 *touch, *saved;
   guint        n_saved;
   gint         next;
+  gint         done;
+  float        enough;
   float       *scores;
 } Work;
 
@@ -320,16 +322,21 @@ compare_thread (gpointer data)
   Work *work = data;
   guint i;
 
-  while ((i = g_atomic_int_add (&work->next, 1)) < work->n_saved)
-    work->scores[i] = gf_compare (work->saved + i * GF_PIXELS, work->touch);
+  while (!g_atomic_int_get (&work->done) &&
+         (i = g_atomic_int_add (&work->next, 1)) < work->n_saved)
+    {
+      work->scores[i] = gf_compare (work->saved + i * GF_PIXELS, work->touch);
+      if (work->scores[i] >= work->enough)
+        g_atomic_int_set (&work->done, TRUE);
+    }
   return NULL;
 }
 
 float
-gf_compare_many (const gint8 *touch, const gint8 *saved, guint n_saved)
+gf_compare_many (const gint8 *touch, const gint8 *saved, guint n_saved, float enough)
 {
   g_autofree float *scores = g_new0 (float, n_saved);
-  Work work = { touch, saved, n_saved, 0, scores };
+  Work work = { touch, saved, n_saved, 0, FALSE, enough, scores };
   GThread *threads[8];
   guint n_threads = CLAMP (g_get_num_processors (), 1, G_N_ELEMENTS (threads)) - 1;
   float best = 0;

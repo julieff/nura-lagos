@@ -16,7 +16,9 @@ void  gf_ridges (const gint16 *picture,
 float gf_compare (const gint8 *a,
                   const gint8 *b);
 
-/* The best result of one touch against many, on several cores. */
+/* The best result of one touch against many, on several cores. It stops at the
+ * first one that is good enough. */
 float gf_compare_many (const gint8 *touch,
                        const gint8 *saved,
-                       guint        n_saved);
+                       guint        n_saved,
+                       float        enough);

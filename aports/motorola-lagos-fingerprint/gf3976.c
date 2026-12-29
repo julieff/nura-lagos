@@ -103,6 +103,9 @@ struct _FpiDeviceGf3976
   int        reset_fd;
   guint8     settings[266];
   guint16    levels[N_LEVELS];
+  gboolean   empty_sure;        /* no finger was on the empty picture */
+  gboolean   first_touch;       /* a finger that is there already counts */
+  gboolean   touched_at_open;
 
   /* The worker thread owns these while it runs. */
   gint16     picture[GF_PIXELS];
@@ -147,9 +150,20 @@ static const guint8 stock_settings[266] = {
   0x00, 0x18,
 };
 
-/* What the empty reader looked like, for the next time it is opened. */
-static guint16 known_levels[N_LEVELS];
-static gint16 known_empty[GF_PIXELS];
+/* What the empty reader looked like, for the next time it is opened. Finding
+ * out takes seconds and needs a reader without a finger. */
+#define KNOWN_FILE "gf3976.empty"
+#define KNOWN_VERSION 0x67660001
+
+typedef struct
+{
+  guint32 version;
+  guint16 levels[N_LEVELS];
+  gint16  empty[GF_PIXELS];
+  guint32 crc;                  /* of all before it */
+} Known;
+
+static Known known;
 static gboolean have_known = FALSE;
 
 static Look gf_look (FpiDeviceGf3976 *self);
@@ -333,6 +347,67 @@ gf_crc (const guint8 *data, gsize length)
         crc = crc << 1 ^ (crc & 0x80000000 ? 0x04c11db7 : 0);
     }
   return crc;
+}
+
+/* The folder that systemd made for the service, if it did. */
+static char *
+gf_known_path (void)
+{
+  const char *folder = g_getenv ("CACHE_DIRECTORY");
+
+  return folder && *folder ? g_build_filename (folder, KNOWN_FILE, NULL) : NULL;
+}
+
+static void
+gf_load_known (void)
+{
+  g_autofree char *path = gf_known_path ();
+  g_autofree char *data = NULL;
+  gsize length;
+  Known loaded;
+
+  if (!path || !g_file_get_contents (path, &data, &length, NULL) || length != sizeof (loaded))
+    return;
+  memcpy (&loaded, data, sizeof (loaded));
+  if (loaded.version != KNOWN_VERSION ||
+      loaded.crc != gf_crc ((guint8 *) &loaded, offsetof (Known, crc)))
+    {
+      fp_dbg ("%s is damaged", path);
+      return;
+    }
+  for (int i = 0; i < N_LEVELS; i++)
+    if (loaded.levels[i] > LEVEL_MAX)
+      return;
+  for (int i = 0; i < GF_PIXELS; i++)
+    if (loaded.empty[i] < 0 || loaded.empty[i] > WHITE_LEVEL)
+      return;
+  known = loaded;
+  have_known = TRUE;
+}
+
+static void
+gf_keep_known (FpiDeviceGf3976 *self)
+{
+  g_autofree char *path = gf_known_path ();
+  g_autoptr(GError) error = NULL;
+  Known now = { .version = KNOWN_VERSION };
+  guint change = 0;
+
+  memcpy (now.levels, self->levels, sizeof (now.levels));
+  memcpy (now.empty, self->empty, sizeof (now.empty));
+  now.crc = gf_crc ((guint8 *) &now, offsetof (Known, crc));
+  for (int i = 0; i < GF_PIXELS; i++)
+    change += ABS (now.empty[i] - known.empty[i]);
+
+  /* Spare the storage: small changes stay in memory. */
+  if (path && (!have_known || change / GF_PIXELS > TEXTURE_EMPTY ||
+               memcmp (now.levels, known.levels, sizeof (now.levels)) != 0 ||
+               !g_file_test (path, G_FILE_TEST_EXISTS)) &&
+      !g_file_set_contents_full (path, (char *) &now, sizeof (now),
+                                 G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error))
+    fp_dbg ("Cannot keep the empty picture: %s", error->message);
+  known = now;
+  have_known = TRUE;
 }
 
 /* Take a picture into self->picture and keep the one before. */
@@ -599,21 +674,36 @@ gf_open_thread (GTask *task, gpointer source, gpointer data, GCancellable *cance
   FpiDeviceGf3976 *self = source;
   GError *error = NULL;
 
+  self->empty_sure = self->first_touch = FALSE;
   if (!gf_start_chip (self, &error))
     goto out;
 
+  if (!have_known)
+    gf_load_known ();
   if (have_known)
     {
-      Look look;
+      Look look = LOOKS_REVERSED;
 
-      memcpy (self->levels, known_levels, sizeof (known_levels));
-      memcpy (self->empty, known_empty, sizeof (known_empty));
-      if (!gf_set_levels (self, self->levels, &error) ||
-          !gf_take_picture (self, cancellable, &error))
+      memcpy (self->levels, known.levels, sizeof (known.levels));
+      memcpy (self->empty, known.empty, sizeof (known.empty));
+      if (!gf_set_levels (self, self->levels, &error))
         goto out;
-      look = gf_look (self);
-      if (look != LOOKS_REVERSED && look != LOOKS_FLAT)
-        goto out;
+      /* A key that is being pressed can spoil a picture: ask again before
+       * measuring the reader anew, which a finger on it would spoil too. */
+      for (int i = 0; i < 4 && look == LOOKS_REVERSED; i++)
+        {
+          if (!gf_take_picture (self, cancellable, &error))
+            goto out;
+          look = gf_look (self);
+          fp_dbg ("Opened: looks %d", look);
+        }
+      /* Something flat and dark is taken care of while waiting for a touch. */
+      if (look != LOOKS_REVERSED)
+        {
+          self->touched_at_open = look != LOOKS_EMPTY;
+          self->empty_sure = self->first_touch = TRUE;
+          goto out;
+        }
     }
 
   /* If a finger is on the reader now, it will look reversed later. */
@@ -790,7 +880,7 @@ gf_match_thread (GTask *task, gpointer source, gpointer data, GCancellable *canc
           fp_warn ("A saved print cannot be read");
           continue;
         }
-      score = gf_compare_many (self->ridges, saved, n_saved);
+      score = gf_compare_many (self->ridges, saved, n_saved, MATCH_LIMIT);
       fp_dbg ("Print %u: score %.3f", i, score);
       if (score >= MATCH_LIMIT && score > best)
         {
@@ -901,6 +991,7 @@ gf_picture_done (GObject *source, GAsyncResult *result, gpointer user_data)
     {
       fp_dbg ("New empty picture");
       memcpy (self->empty, self->picture, sizeof (self->empty));
+      self->empty_sure = FALSE;
       look = LOOKS_EMPTY;
       self->flat_since = 0;
       self->contact_since = 0;
@@ -911,6 +1002,11 @@ gf_picture_done (GObject *source, GAsyncResult *result, gpointer user_data)
       for (int i = 0; i < GF_PIXELS; i++)
         self->empty[i] += (self->picture[i] - self->empty[i]) / 4;
     }
+
+  /* Had a finger been on the empty picture, lifting it would look reversed and
+   * no other finger could be darker everywhere. */
+  if (look == LOOKS_COVERED)
+    self->empty_sure = TRUE;
 
   if (self->phase == PHASE_LIFT)
     {
@@ -993,9 +1089,34 @@ gf_start_action (FpDevice *dev)
 {
   FpiDeviceGf3976 *self = FPI_DEVICE_GF3976 (dev);
 
+  gboolean first = self->first_touch;
+
+  self->first_touch = FALSE;
   if (fpi_device_get_current_action (dev) == FPI_DEVICE_ACTION_ENROLL)
-    self->enrolled = g_byte_array_new ();
-  gf_wait_for_lift (self);
+    {
+      self->enrolled = g_byte_array_new ();
+      first = FALSE;
+    }
+
+  /* In a power key the finger is often there before the reader is on. */
+  if (first)
+    {
+      fpi_device_report_finger_status (dev, FP_FINGER_STATUS_NEEDED);
+      self->phase = PHASE_TOUCH;
+      self->contact_since = self->flat_since = 0;
+      self->n_steady = 0;
+      if (self->touched_at_open)
+        {
+          self->contact_since = g_get_monotonic_time ();
+          fpi_device_report_finger_status_changes (dev, FP_FINGER_STATUS_PRESENT,
+                                                   FP_FINGER_STATUS_NONE);
+        }
+      gf_next_picture (self);
+    }
+  else
+    {
+      gf_wait_for_lift (self);
+    }
 }
 
 /* ---- opening and closing ---- */
@@ -1124,9 +1245,8 @@ gf_close (FpDevice *dev)
 {
   FpiDeviceGf3976 *self = FPI_DEVICE_GF3976 (dev);
 
-  memcpy (known_levels, self->levels, sizeof (known_levels));
-  memcpy (known_empty, self->empty, sizeof (known_empty));
-  have_known = TRUE;
+  if (self->empty_sure)
+    gf_keep_known (self);
   gf_release (self);
   fpi_device_close_complete (dev, NULL);
 }

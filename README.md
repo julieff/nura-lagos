@@ -16,7 +16,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera |
 | Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
 | Touch | Rear light sensor (for the camera) |
-| Vibration, suspend to idle (wakes by power key or alarm) | Unlocking by fingerprint |
+| Vibration, suspend to idle (wakes by power key or alarm) | |
 | microSD card (up to UHS SDR104; FAT and exFAT) | GPS, FM radio |
 | Charging (within 0 to 45 C) and battery status | NFC (only in some models) |
 | CPU speed scaling, idle states and temperature limits | Hardware video decoding |
@@ -25,7 +25,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Loudspeaker, headphones | Boot splash (Plymouth is switched off) |
 | Flashlight (tested from a RAM test kernel) | |
 | Rotation, light and proximity sensors (tested from a RAM test kernel) | |
-| Fingerprint reader: saving and checking fingers with fprintd (tested from a RAM test kernel) | |
+| Fingerprint reader: unlocks the screen once a finger is saved in Settings, System, Users (tested from a RAM test kernel, with the finger saved by `fprintd-enroll`) | |
 | USB devices plugged into the phone (USB 2.0; a USB stick was tested, from a RAM test kernel) | |
 
 The microphone, the earpiece, and updating an installed phone with `apk` are set up but **not tested yet**.

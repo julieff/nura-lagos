@@ -1,0 +1,11 @@
+# Runs beside Phosh, and does nothing until a finger is saved in the settings.
+# To switch it off: systemctl --user mask --now lagos-fingerprint-unlock
+[Unit]
+Description=Unlock the screen with a saved finger
+PartOf=mobi.phosh.Shell.service
+After=mobi.phosh.Shell.service
+
+[Service]
+ExecStart=/usr/libexec/motorola-lagos/fingerprint-unlock
+Restart=on-failure
+RestartSec=5
