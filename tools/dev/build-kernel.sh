@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 . tools/dev/variant.sh
 extra=
 case "$CONNSYS" in
-    mainline) extra=../linux/connsys-mainline.config ;;
+    mainline) extra="../linux/connsys-mainline.config ../linux/modem.config" ;;
     nura)
         extra="../linux/pmos.config ../linux/connsys-mainline.config ../linux/connsys-nura.config"
         mkdir -p work/connsys/extra-firmware/mediatek/mt6768

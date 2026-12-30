@@ -9,14 +9,18 @@ cd "$(dirname "$0")/../.."
 dir=$(realpath --relative-to=. "${1:?usage: push-module.sh DIRECTORY [MODULE...]}"); shift
 
 phone() { tools/dev/phone-sh.py "$1"; }
-running=$(phone 'uname -r' | tr -d '\r')
-built=$(cat $build/include/config/kernel.release)
-[ "$running" = "$built" ] || {
-    echo "the phone runs $running, but the build is $built" >&2
+# The build ID is the same only for the very kernel that the modules are for.
+built=$(readelf -n $build/vmlinux | sed -n 's/.*Build ID: //p')
+running=$(phone 'od -An -v -tx1 /sys/kernel/notes' | tr -d ' \r\n')
+[ -n "$built" ] && [[ "$running" == *"$built"* ]] || {
+    echo "the phone runs another kernel than the one in $build" >&2
     exit 1
 }
 
 # build-kernel.sh makes no modules, so what they need may be missing or old.
+# That includes the list of what the kernel offers them.
+[ $build/Module.symvers -nt $build/vmlinux.symvers ] ||
+    cp $build/vmlinux.symvers $build/Module.symvers
 tools/in-docker.sh bash -ec 'export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
     make -s -C linux-lagos O=/src/$0 modules_prepare
     make -s -C linux-lagos O=/src/$0 M=/src/$1 modules' $build $dir

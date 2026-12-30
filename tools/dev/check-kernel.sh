@@ -72,6 +72,19 @@ want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
 want okay $dtb /soc/serial@1100c000 status
 grep -qx CONFIG_MTK_CONSYS=y $out/.config || bad "CONFIG_MTK_CONSYS is not set"
 
+# The modem: described, but not powered before its driver asks. The platform bus
+# would switch on a domain that the driver's own node names.
+modem=/soc/modem@10209000
+want mediatek,mt6768-ccci $dtb $modem compatible
+want okay $dtb $modem status
+[ -z "$(fdt $dtb $modem power-domains)" ] || bad "$modem has a power domain of its own"
+[ -n "$(fdt $dtb $modem/modem-core power-domains)" ] || bad "$modem/modem-core has no power domain"
+if [ "$CONNSYS" = mainline ]; then
+    for option in WWAN=y MTK_CCCI=m; do
+        grep -qx "CONFIG_$option" $out/.config || bad "CONFIG_$option is not set"
+    done
+fi
+
 # What the port puts out: 5 V, 1.2 A, as stock.
 vbus=/soc/i2c@11004000/charger@1a/regulators/otg-vbus
 want 5000000 $dtb $vbus regulator-max-microvolt

@@ -1,0 +1,204 @@
+# Mainline modem driver for lagos (MT6768)
+
+Status: approved 2026-12-29. Nothing is built yet, and nothing here has run on a phone.
+
+## Intent
+
+Write a mainline driver for the modem built into the MT6768, so that mobile data, SMS and,
+if possible, calls work on Linux 7.4 without Android's kernel or programs.
+
+## Goals
+
+- A new driver on `lagos-7.4`, written to mainline's rules: standard bindings, standard
+  subsystems, no Android interfaces, only the code this modem needs.
+- The modem appears as a normal WWAN device: AT ports `/dev/wwan0at*` and network
+  interfaces, which ModemManager can use.
+- A free program serves the modem its settings and calibration files.
+- A modem crash is detected and recovered without restarting the phone.
+
+## Non-goals
+
+- Other MediaTek modem generations, dual-SIM data, VoLTE/IMS, modem logging, GPS.
+- Compatibility with MediaTek's device nodes or ioctls.
+- Porting MediaTek's `eccci` driver, or running Android's kernel.
+- Submitting upstream now. The code is written so that this stays possible.
+
+## Constraints
+
+- The modem's image and its data stay out of the repositories. The bootloader (LK) loads
+  the image from the phone's own `modem` partition.
+- `nvram`, `nvdata`, `nvcfg`, `protect1`, `protect2`, `persist` and `proinfo` are never
+  written. The file service works on a copy.
+- IMEI, IMSI, phone numbers and calibration never go into logs, commits or messages.
+- Only the first phone is used for tests: it has a full backup of those partitions. The
+  second has none.
+- Every stage is tested from RAM before anything is packaged.
+
+## Approaches
+
+1. **New driver, MediaTek's GPL source as the hardware reference (chosen by the owner).**
+   Small and mainline-like. There is no working baseline on this kernel if it gets stuck.
+2. **Port `eccci` first, replace it later.** Gives a baseline, but `eccci` is a very large
+   driver covering many chips, and the port would be thrown away.
+3. **Keep `eccci` and the closed programs.** Not mainline.
+
+Extending mainline's `t7xx` driver was also considered. It has the same layers (DMA queues,
+port table, handshake), so its structure is the model. It is built around PCIe and another
+modem generation, so sharing its code is not planned.
+
+## What is known
+
+From MediaTek's source, the stock device tree and our boot logs:
+
+- **Image:** LK loads and verifies it at `0xa2000000` on a normal boot.
+- **Memory:** U-Boot copies LK's reservations into Linux's device tree. Our kernel already
+  keeps these free: `md_mem_usage` (`0xa2000000`, 256 MB), `ap_md_nc_smem` (`0x72000000`),
+  `ap_md_c_smem` (`0x70000000`) and `ccci_tag_mem` (`0x9fff0000`, LK's description).
+- **Not handed over:** the property `ccci,modem_info_v2`, which tells MediaTek's driver
+  where LK's description is. We can find it through the reserved area instead.
+- **Transport** (corrected 2026-12-29 while planning): CCIF, a mailbox with a 512-byte SRAM
+  (`0x10209000`), carries control, AT, file and RPC messages through ring buffers in shared
+  memory. Handshake 1 arrives in the SRAM itself. CLDMA, a DMA engine (`0x10014000` always
+  on, `0x1021b000` switched), carries only mobile data.
+- **Already in our kernel:** the MD1 power domain, the CLDMA and CCIF clocks, `vmodem`.
+- **Interrupts:** CLDMA SPI 180, CCIF SPI 164 and 165, modem watchdog SPI 75. The stock tree
+  gives the polarity inverted compared with mainline, as it did for Wi-Fi.
+
+Another port of this phone, on Android's kernel, registers on the network and receives SMS.
+That shows what the modem expects after start-up. Its code is not a base for this driver.
+
+### Start sequence, as MediaTek's driver does it
+
+1. Ask the secure firmware for the CCIF clock; request the highest core voltage.
+2. Set `vmodem` to 0.75 V; open the modem's 26 MHz and 32 kHz clocks; set its clock request
+   bits in infracfg.
+3. Tell the secure firmware that flight mode is off; switch on the MD1 power domain.
+4. Block modem-to-AP bus traffic, set up the modem's PLLs from the AP, disable its watchdog.
+5. Release the modem's processor (`0x20000024`), then swap the bus protection: AP-to-modem
+   blocked, modem-to-AP open.
+6. **Handshake 1:** the modem sends a list of features it wants. The AP writes its answers
+   (shared memory addresses, boot information, time) into shared memory and sends a message.
+7. The modem reads its files through the file channel and asks questions over the RPC channel.
+8. **Handshake 2:** the modem reports ready.
+
+## Design
+
+### Kernel: `drivers/net/wwan/mtk_ccci/`
+
+One module, with these parts:
+
+| Part | Job |
+|---|---|
+| Platform | Power, clocks, regulators, secure calls, reset, the start sequence |
+| Shared memory | Finds LK's areas, checks its description, hands out regions |
+| CCIF | Mailbox, interrupts and message rings: everything except mobile data |
+| CLDMA | DMA rings for mobile data; not needed before stage 4 |
+| Core | State machine, handshakes, crash and watchdog handling |
+| Ports | Routes messages by channel number |
+
+Rules for all parts:
+
+- Every wait has a time limit. MediaTek's code has several endless loops here.
+- LK's description is checked for bounds before use. If it is missing or wrong, the driver
+  refuses to start the modem.
+- Messages from the modem are untrusted: lengths and channel numbers are checked.
+- Modem registers are only touched while its power domain is on.
+
+### Channels
+
+| Channel | Where it goes |
+|---|---|
+| Control, system messages | Inside the driver |
+| RPC (pin numbers, clocks, ADC values) | Inside the driver; unknown requests get an error reply and are logged by number only |
+| AT commands | WWAN AT ports |
+| Data | WWAN network interfaces |
+| Files | One character device for the file service, readable by root only |
+| Audio | Left closed until the calls stage |
+| Everything else | Dropped and counted |
+
+### File service
+
+A small daemon, packaged like our other services. It answers the modem's file requests
+(open, read, write, seek, find, rename, delete and similar).
+
+- On first start it copies the modem's directories from `nvdata`, `nvcfg`, `protect1` and
+  `protect2`, mounted read-only, to `/var/lib/lagos-modem`, readable by root only.
+- All reads and writes stay inside that directory. Paths that leave it are refused.
+- Its log shows operation and result, never file contents.
+
+The message format is only in the closed `ccci_mdinit`. Its operation names are readable in
+the file, and the modem's own requests will show the layout. The closed program may be
+examined and used for comparison during tests, but is never packaged.
+
+### Start-up and ModemManager
+
+The kernel powers the modem on when the file service opens its device, because the modem
+cannot finish starting without its files. Closing the device stops the modem.
+
+MediaTek's SIM power-up and data commands are not standard. They belong in a ModemManager
+plugin. The other port has one that works with Android's device names; whether to adapt it
+or write our own is decided in stage 4, after checking its licence.
+
+## Stages and exit tests
+
+| Stage | Done when |
+|---|---|
+| 0. Look only | On a RAM kernel, LK's description and the memory layout are read and make sense; the modem stays off |
+| 1. Power | The modem's processor runs and handshake 1 arrives; power off and on works 10 times without a reset |
+| 2. Handshake | File service answers; handshake 2 arrives; `AT` returns `OK` |
+| 3. SIM and network | SIM detected, PIN accepted, registered on the network |
+| 4. SMS and data | An SMS each way; a web page over mobile data with Wi-Fi off; survives suspend |
+| 5. Package | Kernel and service packages build; a clean install brings up mobile data |
+| 6. Calls | Separate design. Audio between modem and sound hardware is unexplored |
+
+Stage 1 is the go/no-go point. Three disproved explanations for one failure mean stopping to
+collect more evidence, not trying a fourth fix.
+
+## Results of stages 0 and 1
+
+Measured on the first phone on 2026-12-30, with our kernel booted from RAM:
+
+- **Stage 0:** LK's description has 20 entries, and all four memory areas are where the
+  design expected them. The modem firmware is `MOLY.LR12A.R3.MP.V367.4.P25`.
+- **Stage 1:** the modem runs and sends handshake 1 about 70 ms after the start (68 to 71 ms
+  in ten starts). Boot status `0x54430007 0x53320000`. No restart, no kernel warning.
+- **Feature list:** 35 of the 64 entries are in use, all at version 0. Entry 0, the
+  boot information, must be answered (mask 2); entries 1 to 34 are optional (mask 3).
+- **Secure firmware:** the requests for the CCIF clock and flight mode (call `0x505`) return
+  "not supported". This phone's secure firmware does not contain that call. MediaTek's driver
+  only logs the result, and the modem starts without it.
+- **Memory protection:** the early bootloader lists the seven areas in the saved logs of all
+  boots but one. On that one it shows all seven as `0x40000000` before it clears them.
+
+Left from the review, for stage 2, before crash recovery relies on it:
+
+- Notice when the power domain fails to switch off, and refuse the next start then.
+- Stop the modem by itself after its watchdog bites. Until then the phone refuses to sleep
+  until someone writes 0 to `power`. This path has never run on a phone.
+- Stop the modem before a restart into another kernel with kexec.
+
+## Risks
+
+- **The secure firmware or bus protection may reject our start sequence**, which can reset
+  the phone. LK saves the crash log to `expdb`, so each reset leaves evidence. A reset may
+  need a full power-off before the next test.
+- **The modem may reject the handshake answers.** Its feature list says which are required.
+- **The file format is not documented.** This is the largest unknown after stage 1.
+- **The modem's memory protection** appears to be set before Linux starts: after a warm
+  restart the early bootloader finds seven protected areas inside the modem's memory
+  (`check_emi_mpu_addr` in `expdb`), and MediaTek's modem driver has no call that sets them.
+  Stage 0 confirms this for a boot of our own kernel.
+- **The copied files drift from the partitions.** Going back to Android uses the untouched
+  originals, which is what we want.
+- **Power use and suspend** may get worse. Measured in stage 4 against today's numbers.
+- **Emergency calls will not work** until stage 6 is done. The README must say so.
+
+## What is needed from the owner
+
+- The first phone in U-Boot's fastboot for each new test kernel; sometimes a full power-off.
+- From stage 3: a SIM that is allowed to be used for tests. The PIN is typed on the phone.
+
+## Left to the builder
+
+File split and names, binding details, ring sizes, timeouts, the daemon's language, and the
+number of AT ports.
