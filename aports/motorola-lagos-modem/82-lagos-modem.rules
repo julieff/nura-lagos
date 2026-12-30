@@ -1,0 +1,5 @@
+# The modem starts when a program serves it its files.
+ACTION=="add", KERNEL=="mtk_ccci_files", TAG+="systemd", ENV{SYSTEMD_WANTS}+="lagos-modem.service"
+# For the plugin in motorola-lagos-modemmanager
+ACTION!="remove", SUBSYSTEM=="wwan", DRIVERS=="mtk_ccci", ENV{ID_MM_MTK_CCCI}="1", ENV{ID_MM_PORT_TYPE_AT_PRIMARY}="1"
+ACTION!="remove", SUBSYSTEM=="net", DRIVERS=="mtk_ccci", ENV{ID_MM_MTK_CCCI}="1"

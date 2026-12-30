@@ -25,11 +25,13 @@ lagos-modem-sms: lagos-modem-sms.c modem-sms.c modem-sms.h modem-at.c modem-at.h
 test-modem-sms: test-modem-sms.c modem-sms.c modem-sms.h modem-at.c modem-at.h
 	$(CC) $(CFLAGS) $(CHECK) -pthread -o $@ $< modem-sms.c modem-at.c -lutil
 
-test: test-modem-files test-modem-at test-modem-link test-modem-sms
+test: test-modem-files test-modem-at test-modem-link test-modem-sms lagos-modem-files
 	./test-modem-files
 	./test-modem-at
 	./test-modem-link
 	./test-modem-sms
+	./test-modem-copy.sh
+	./test-modem-service.py
 
 clean:
 	rm -f lagos-modem-files lagos-modem-at lagos-modem-sms test-modem-files test-modem-at \

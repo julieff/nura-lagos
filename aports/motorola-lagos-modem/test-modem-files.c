@@ -466,6 +466,83 @@ static void test_directories(void)
 	EQ(call(), FS_NO_MORE);
 }
 
+static struct { dev_t dev; ino_t ino; } synced[16];
+static int sync_count, sync_result;
+
+static int note_sync(int fd)
+{
+	struct stat st;
+
+	if (!fstat(fd, &st) && sync_count < 16) {
+		synced[sync_count].dev = st.st_dev;
+		synced[sync_count++].ino = st.st_ino;
+	}
+	return sync_result;
+}
+
+/* Was it synced since the last time? */
+static int was_synced(const char *name)
+{
+	struct stat st;
+	int i;
+
+	if (stat(name, &st))
+		return 0;
+	for (i = 0; i < sync_count; i++)
+		if (synced[i].dev == st.st_dev && synced[i].ino == st.st_ino)
+			return 1;
+	return 0;
+}
+
+static void test_sync(void)
+{
+	int32_t h;
+
+	files_sync = note_sync;
+	/* a new file: its directory; its own content when it is closed */
+	sync_count = 0;
+	h = do_open("Z:\\NVRAM\\S_1", 0x10000);
+	CHECK(h > 0);
+	CHECK(was_synced("Z/NVRAM"));
+	EQ(do_close(h), 0);
+	/* one that is there and is only opened: nothing */
+	sync_count = 0;
+	EQ(do_close(do_open("Z:\\NVRAM\\S_1", 0x10000)), 0);
+	EQ(sync_count, 0);
+	/* emptied, without a write */
+	make_file("Z/NVRAM/S_1", "full", 4);
+	h = do_open("Z:\\NVRAM\\S_1", 0x20000);
+	EQ(do_close(h), 0);
+	CHECK(was_synced("Z/NVRAM/S_1"));
+	/* directories: the one that has the entry */
+	sync_count = 0;
+	EQ(one_path(0x1007, "Z:\\NEWDIR"), 0);
+	CHECK(was_synced("Z"));
+	sync_count = 0;
+	begin(0x100b);
+	path("Z:\\NVRAM\\S_1");
+	path("Z:\\NEWDIR\\S_2");
+	EQ(call(), 0);
+	CHECK(was_synced("Z/NVRAM"));
+	CHECK(was_synced("Z/NEWDIR"));
+	sync_count = 0;
+	EQ(one_path(0x100f, "Z:\\NEWDIR\\S_2"), 0);
+	CHECK(was_synced("Z/NEWDIR"));
+	sync_count = 0;
+	EQ(one_path(0x1008, "Z:\\NEWDIR"), 0);
+	CHECK(was_synced("Z"));
+	/* nothing was changed, so nothing is synced */
+	sync_count = 0;
+	EQ(one_path(0x100f, "Z:\\NEWDIR\\S_2"), FS_NOT_FOUND);
+	EQ(sync_count, 0);
+	/* the modem hears of a disk that fails */
+	sync_result = -1;
+	EQ(one_path(0x1007, "Z:\\NEWDIR"), FS_FAILED);
+	sync_result = 0;
+	EQ(one_path(0x1008, "Z:\\NEWDIR"), 0);
+	files_sync = fsync;
+}
+
 static void test_refused(void)
 {
 	static const uint32_t ops[] = { 0x101d, 0x101e, 0x101f, 0x1020, 0x1023, 0x1000, 0x1027, 0 };
@@ -605,6 +682,7 @@ int main(int argc, char **argv)
 	test_read_write();
 	test_combined();
 	test_directories();
+	test_sync();
 	test_refused();
 	test_too_many();
 	test_parts();

@@ -21,7 +21,8 @@ phone 'grep -qiE "postmarketos|nura" /etc/os-release' || bad "not Nura"
 phone 'grep -q pmos_root_uuid /proc/cmdline' || bad "not booted through our boot configuration"
 size=$(phone "df -k / | awk 'NR==2 {print \$2}'")
 [ "${size:-0}" -gt 10000000 ] || bad "root filesystem is ${size:-?} kB: not grown to fill userdata"
-for package in linux-julieff-lagos device-motorola-lagos motorola-lagos-repo; do
+for package in linux-julieff-lagos device-motorola-lagos motorola-lagos-repo \
+    motorola-lagos-modem motorola-lagos-modemmanager; do
     phone "apk info -e $package >/dev/null" || bad "package $package is missing"
 done
 

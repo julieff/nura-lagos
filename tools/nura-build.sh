@@ -3,6 +3,7 @@
 # sudo, and pmbootstrap asks you for the password of the phone's user.
 # Output: work/nura/motorola-lagos.img, and what tools/nura-packages.sh makes
 # UI=console tools/nura-build.sh builds the console image instead of Phosh.
+# UPDATE=1 tools/nura-build.sh fetches the latest pmaports first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD

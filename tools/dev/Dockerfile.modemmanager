@@ -1,0 +1,5 @@
+# lagos-build and what ModemManager needs, for tools/dev/test-modemmanager.sh
+FROM lagos-build
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    meson libglib2.0-dev libgudev-1.0-dev libpolkit-gobject-1-dev libdbus-1-dev \
+    libsystemd-dev dbus gettext xsltproc iproute2 python3-gi

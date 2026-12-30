@@ -95,6 +95,13 @@ want okay $dtb $modem status
 [[ "$(fdt $dtb $modem interrupts)" == *" 0 180 4" ]] || bad "$modem has no interrupt for data"
 [[ "$(fdt $dtb $modem clock-names)" == *" data" ]] || bad "$modem has no clock for data"
 want "ccif data-ao data" $dtb $modem reset-names
+# The pins the modem drives itself, and where it measures its temperature:
+# detect, clock, reset and data of each SIM.
+pins() { fdt $dtb $modem "$1" | awk '{ for (i = 2; i <= NF; i += 3) printf "%s ", $i }'; }
+[ "$(pins fdd-band-gpios)" = "37 38 40 12 " ] || bad "$modem has other band pins"
+[ "$(pins sim1-gpios)" = "47 172 173 174 " ] || bad "$modem has other pins for SIM 1"
+[ "$(pins sim2-gpios)" = "46 157 156 155 " ] || bad "$modem has other pins for SIM 2"
+[[ "$(fdt $dtb $modem io-channels)" == *" 2" ]] || bad "$modem has another ADC channel"
 if [ "$CONNSYS" = mainline ]; then
     for option in WWAN=y MTK_CCCI=m; do
         grep -qx "CONFIG_$option" $out/.config || bad "CONFIG_$option is not set"

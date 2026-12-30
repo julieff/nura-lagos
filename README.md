@@ -4,6 +4,8 @@ Packages, bootloader patches and tools that run [Nura](https://postmarketos.org)
 
 **This port was written by an AI (Claude), directed and tested on one phone by `julieff`. It is not affiliated with, endorsed by or supported by Nura, and it is not submitted there, because Nura does not accept AI-written contributions. Please do not ask the Nura project for help with it.**
 
+**This phone cannot make or take calls with Nura, and that includes emergency calls.** Keep another phone for them.
+
 **Installing it erases Android's data and can leave the phone unable to start. There is no warranty. Read [docs/recovery.md](docs/recovery.md) first.**
 
 ## State
@@ -12,7 +14,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 
 | Works | Does not work yet |
 |---|---|
-| Boot from internal storage | Mobile network, calls |
+| Boot from internal storage | **Calls, also emergency calls** |
 | Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera |
 | Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
 | Touch | Rear light sensor (for the camera) |
@@ -21,12 +23,15 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 | Charging (within 0 to 45 C) and battery status | NFC (only in some models) |
 | CPU speed scaling, idle states and temperature limits | Hardware video decoding |
 | SSH over USB, systemd, hardware watchdog | Fast charging |
+| Mobile data and SMS (see below) | MMS (not tested) |
 | Wi-Fi, Bluetooth (with audio) | Headset buttons, call audio over Bluetooth |
 | Loudspeaker, headphones | Boot splash (Plymouth is switched off) |
 | Flashlight (tested from a RAM test kernel) | |
 | Rotation, light and proximity sensors (tested from a RAM test kernel) | |
 | Fingerprint reader: unlocks the screen once a finger is saved in Settings, System, Users (tested from a RAM test kernel, with the finger saved by `fprintd-enroll`) | |
 | USB devices plugged into the phone (USB 2.0; a USB stick was tested, from a RAM test kernel) | |
+
+**Mobile network:** 2G, 3G and LTE, tested with one SIM of one operator, without a PIN. An access point that needs a user name and password is not supported. Not tested: a second SIM, roaming, a SIM with a PIN, and taking the SIM out while the phone is on. Mobile data pauses while the phone sleeps and comes back when it wakes; an SMS wakes the phone (seen with a RAM test kernel). How to set it up is in [docs/install.md](docs/install.md#mobile-network).
 
 The microphone, the earpiece, and updating an installed phone with `apk` are set up but **not tested yet**.
 
@@ -85,7 +90,7 @@ An installed phone already knows this package repository, so updating is (not te
 | `linux/` | Kernel configuration fragments |
 | `tools/` | Backup, build and flash scripts |
 | `tools/dev/` | For working on the port: test kernels from RAM, hardware and package checks |
-| `docs/` | [Installation guide](docs/install.md), [recovery notes](docs/recovery.md), [power and clocks](docs/power-and-clocks.md) |
+| `docs/` | [Installation guide](docs/install.md), [recovery notes](docs/recovery.md), [power and clocks](docs/power-and-clocks.md), [hardware and drivers](docs/hardware.md) |
 
 ## Licence
 

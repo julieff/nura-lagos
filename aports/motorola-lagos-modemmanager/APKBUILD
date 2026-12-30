@@ -1,0 +1,75 @@
+# ModemManager with a plugin for the modem of this phone, in a folder of its
+# own. Alpine builds the plugins into the program, so one cannot be added to it.
+# Everything else (settings, permissions, library, mmcli) is still Alpine's.
+# Remove this package once upstream supports the modem.
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=motorola-lagos-modemmanager
+pkgver=1
+pkgrel=2
+# The version that Alpine has now
+_commit=2c0ecd73fc024f3f906a38b4490f31bee65b437e
+pkgdesc="ModemManager for the modem of the Motorola Moto G06"
+url="https://github.com/julieff/nura-lagos"
+arch="aarch64"
+license="GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-or-later"
+options="!check" # tools/dev/test-modemmanager.sh tests it, with an imitation modem
+depends="
+	modemmanager
+	motorola-lagos-modem
+"
+makedepends="
+	dbus-dev
+	elogind-dev
+	glib-dev
+	libgudev-dev
+	linux-headers
+	meson
+	polkit-dev
+"
+source="
+	https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/archive/$_commit/ModemManager-$_commit.tar.gz
+	mtk-ccci.patch
+	zz-motorola-lagos.conf
+"
+builddir="$srcdir/ModemManager-$_commit"
+
+build() {
+	# All plugins off, except ours and the generic one
+	local plugins=$(sed -n "s/^option(.\(plugin_[a-z0-9_]*\).*/-D\1=disabled/p" meson_options.txt |
+		grep -vE "plugin_(generic|mtk_ccci)=")
+	# Static: libmm-glib becomes a part of the program.
+	abuild-meson \
+		-Db_lto=true \
+		-Ddefault_library=static \
+		-Dbuiltin_plugins=true \
+		-Dtests=false \
+		-Dmbim=false \
+		-Dqmi=false \
+		-Dqrtr=false \
+		-Dsystemdsystemunitdir=/usr/lib/systemd/system \
+		-Ddbus_policy_dir=/usr/share/dbus-1/system.d \
+		-Dgtk_doc=false \
+		-Dintrospection=false \
+		-Dman=false \
+		-Dbash_completion=false \
+		-Dexamples=false \
+		-Dpolkit=permissive \
+		-Dsystemd_journal=false \
+		-Dsystemd_suspend_resume=true \
+		$plugins \
+		. output
+	meson compile -C output src/ModemManager
+}
+
+package() {
+	install -Dm755 output/src/ModemManager \
+		-t "$pkgdir"/usr/lib/motorola-lagos-modemmanager
+	install -Dm644 "$srcdir"/zz-motorola-lagos.conf \
+		-t "$pkgdir"/usr/lib/systemd/system/ModemManager.service.d
+}
+
+sha512sums="
+46cda33561b3283d88170a5536d2fe0664a21847a1aa0f8a266a5cb9cadf29ebc911ab0ac697abafd034d8a0694a1a66b1c449ee1144e582935d4c719642bee8  ModemManager-2c0ecd73fc024f3f906a38b4490f31bee65b437e.tar.gz
+05306afd1ab5e613cdd565586d21e165ea27d5cf47e9305100fc588d32aaf445e5f74062aa1bb9c1927c66db7a91deebd48c7148541c36d990ea09d77c2fc658  mtk-ccci.patch
+b7f61a3d25324c9211e595dfc98fa75934767001908ab9e3486f28ffcbd5ebdbca91102d01d2ffae66a7185b1aa7f37b6da7f05a69edd0358c487ee1a41dd2a1  zz-motorola-lagos.conf
+"

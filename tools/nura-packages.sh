@@ -2,6 +2,8 @@
 # Build and sign our packages for the Moto G06, without an image. Run it
 # yourself: it calls sudo. tools/nura-build.sh runs it before it makes the image.
 # Output: work/nura/packages (ready to publish), work/nura/build.log
+# UPDATE=1 tools/nura-packages.sh fetches the latest pmaports first; otherwise
+# the copy in work/nura/pmaports is used, if there is one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -35,8 +37,31 @@ out=$root/work/nura
 pmaports=$out/pmaports
 pmwork=$out/pmbootstrap
 mkdir -p $out
-rm -rf $pmaports
-git clone -q --depth 1 https://gitlab.nura.eco/nura/pmaports.git $pmaports
+
+# Use the pmaports that is there, without the packages that the last run copied
+# into it. --git-dir: with a broken .git there, plain git would take this
+# repository instead and throw away its changes.
+pmaports_git() { git --git-dir=$pmaports/.git --work-tree=$pmaports "$@"; }
+reuse_pmaports() {
+    [ -d $pmaports/.git ] || return 1
+    if [ -n "${UPDATE:-}" ]; then
+        pmaports_git fetch -q --depth 1 origin HEAD || {
+            echo "cannot update $pmaports" >&2
+            exit 1
+        }
+        pmaports_git reset -q --hard FETCH_HEAD || return 1
+    else
+        pmaports_git reset -q --hard || return 1
+    fi
+    (cd $pmaports && pmaports_git clean -qffdx) || return 1
+    echo "using pmaports of $(pmaports_git log -1 --format=%cs) (UPDATE=1 fetches the latest)"
+}
+
+reuse_pmaports || {
+    rm -rf $pmaports
+    git clone -q --depth 1 https://gitlab.nura.eco/nura/pmaports.git $pmaports
+}
+
 for package_dir in aports/*/; do
     name=$(basename $package_dir)
     found=$(find $pmaports -mindepth 2 -maxdepth 3 -type d -name "$name")
@@ -87,7 +112,7 @@ pmb kconfig check linux-julieff-lagos
 build() {
     pmb build --arch aarch64 linux-julieff-lagos device-motorola-lagos \
         firmware-motorola-lagos motorola-lagos-repo motorola-lagos-connsys \
-        motorola-lagos-fingerprint
+        motorola-lagos-fingerprint motorola-lagos-modem motorola-lagos-modemmanager
 }
 
 build || {

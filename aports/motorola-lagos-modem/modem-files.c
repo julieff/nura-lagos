@@ -80,6 +80,8 @@ struct handle {
 	char pattern[PATH_LEN];
 };
 
+int (*files_sync)(int fd) = fsync;
+
 static struct handle handles[HANDLES + 1];	/* 0 is not used */
 static int drives[26];
 
@@ -164,8 +166,18 @@ static int locate_parent(const struct piece *p, int writes, char *path, char **n
 		return FS_DENIED;
 	if (slash)
 		*slash = 0;
-	fd = open_below(dir, slash ? path : ".", O_PATH | O_DIRECTORY);
+	/* Not O_PATH: that cannot be synced. */
+	fd = open_below(dir, slash ? path : ".", O_RDONLY | O_DIRECTORY);
 	return fd < 0 ? result_of(errno) : fd;
+}
+
+/* Close a directory. Changed entries have to survive a dead battery too. */
+static int close_dir(int dir, int ret)
+{
+	if (!ret && files_sync(dir))
+		ret = FS_FAILED;
+	close(dir);
+	return ret;
 }
 
 static int new_handle(void)
@@ -193,8 +205,9 @@ static int file_open(const struct piece *p, uint32_t flags)
 	int creates = !!(flags & (OPEN_CREATE | OPEN_CREATE_ALWAYS));
 	int writes = creates || !(flags & OPEN_READ_ONLY);
 	char path[PATH_LEN];
-	int fd, dir, n, how;
+	int fd, dir, n, how, parent, is_new = 0;
 	struct stat st;
+	char *name;
 
 	dir = locate(p, creates, path);
 	if (dir < 0)
@@ -206,19 +219,29 @@ static int file_open(const struct piece *p, uint32_t flags)
 	if (locate(p, writes, path) < 0)
 		writes = 0;
 	how = writes ? O_RDWR : O_RDONLY;
-	if (creates)
-		how |= O_CREAT;
 	if (flags & OPEN_CREATE_ALWAYS)
 		how |= O_TRUNC;
 	fd = open_below(dir, path, how | O_NONBLOCK | O_NOCTTY);
+	if (fd < 0 && errno == ENOENT && creates) {
+		fd = open_below(dir, path, how | O_CREAT | O_NONBLOCK | O_NOCTTY);
+		is_new = 1;
+	}
 	if (fd < 0)
 		return result_of(errno);
 	if (fstat(fd, &st) || !(S_ISREG(st.st_mode) || S_ISDIR(st.st_mode))) {
 		close(fd);
 		return FS_FAILED;
 	}
+	if (is_new) {
+		parent = locate_parent(p, 1, path, &name);
+		if (parent < 0 || close_dir(parent, 0)) {
+			close(fd);
+			return FS_FAILED;
+		}
+	}
 	handles[n].fd = fd;
-	handles[n].written = 0;
+	/* Emptying a file changes it as well. */
+	handles[n].written = !!(flags & OPEN_CREATE_ALWAYS);
 	return n;
 }
 
@@ -230,7 +253,7 @@ static int file_close(uint32_t n)
 	if (!h)
 		return FS_BAD_HANDLE;
 	/* Calibration and settings: they have to survive a dead battery. */
-	if (h->written && fsync(h->fd))
+	if (h->written && files_sync(h->fd))
 		ret = FS_FAILED;
 	if (close(h->fd))
 		ret = FS_FAILED;
@@ -333,8 +356,7 @@ static int make_dir(const struct piece *p)
 	if (dir < 0)
 		return dir;
 	ret = mkdirat(dir, name, 0700) ? result_of(errno) : 0;
-	close(dir);
-	return ret;
+	return close_dir(dir, ret);
 }
 
 static int remove_one(const struct piece *p, int flags)
@@ -345,8 +367,7 @@ static int remove_one(const struct piece *p, int flags)
 	if (dir < 0)
 		return dir;
 	ret = unlinkat(dir, name, flags) ? result_of(errno) : 0;
-	close(dir);
-	return ret;
+	return close_dir(dir, ret);
 }
 
 static int rename_one(const struct piece *from, const struct piece *to)
@@ -362,9 +383,9 @@ static int rename_one(const struct piece *from, const struct piece *to)
 		return dir2;
 	}
 	ret = renameat(dir1, name1, dir2, name2) ? result_of(errno) : 0;
-	close(dir1);
-	close(dir2);
-	return ret;
+	/* The new name first: with a power cut in between there are two, not none. */
+	ret = close_dir(dir2, ret);
+	return close_dir(dir1, ret);
 }
 
 static int attributes(const struct piece *p)

@@ -23,4 +23,8 @@ check_config() {
     for option in CFG80211 MAC80211 MTK_CONSYS BT_MTKCONSYS MT6768_WMAC; do
         grep -qE "^CONFIG_$option=[ym]$" "$config" || bad "CONFIG_$option is not set"
     done
+    # The modem's driver. The module does not touch the modem before a program asks.
+    for option in WWAN=y MTK_CCCI=m; do
+        grep -qx "CONFIG_$option" "$config" || bad "CONFIG_$option is not set"
+    done
 }

@@ -49,6 +49,13 @@ for package_dir in aports/*/; do
     ) || fail=1
 done
 
+# The plugin has a copy of the code that makes network interfaces.
+for file in modem-link.c modem-link.h; do
+    cmp -s <(sed -n "/^+++ b\/.*mtk-ccci\/$file\$/,/^diff /{/^+++ /d;s/^+//p}" \
+        aports/motorola-lagos-modemmanager/mtk-ccci.patch) aports/motorola-lagos-modem/$file ||
+        bad "$file in mtk-ccci.patch differs from ours"
+done
+
 base=$(sed -n 's/^base=//p' tools/fetch-sources.sh)
 branch=$(sed -n 's/^branch=//p' tools/fetch-sources.sh)
 head=$(git -C linux-lagos rev-parse $branch) || bad "no linux-lagos repository"
@@ -93,6 +100,13 @@ done
     bad "the kernel package name is one upstream could use"
 [ "$(sed -n 's/^pkgver=//p' $device_pkg/APKBUILD)" -ge 9000 ] 2>/dev/null ||
     bad "an upstream device package would outrank ours"
+
+# The rules for devices hold for everything a service starts, also with a "+":
+# in such a service the copy could not read the phone's partitions.
+unit=$(grep -l '^Exec.*lagos-modem-copy' aports/motorola-lagos-modem/*.service)
+[ "$(wc -w <<<"$unit")" = 1 ] || bad "not one service copies the modem's files"
+grep -qE '^(DevicePolicy|DeviceAllow|PrivateDevices)=' $unit </dev/null &&
+    bad "the service that copies the modem's files may not open the partitions"
 
 # Nothing to be published may carry a personal address.
 addresses=$(grep -rhE '^(From|Signed-off-by):|^maintainer=|# (Co-)?[Mm]aintainer' aports patches |

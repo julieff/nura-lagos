@@ -4,7 +4,7 @@ pkgdesc="Motorola Moto G06"
 # Far above upstream's versions, so that a package of theirs with this name,
 # which pmbootstrap fixes, never replaces ours on the phone.
 pkgver=9000
-pkgrel=16
+pkgrel=17
 url="https://github.com/julieff/nura-lagos"
 license="GPL-3.0-only"
 arch="aarch64"
@@ -15,6 +15,8 @@ depends="
 	motorola-lagos-repo
 	motorola-lagos-connsys
 	motorola-lagos-fingerprint
+	motorola-lagos-modem
+	motorola-lagos-modemmanager
 	alsa-ucm-conf
 	alsa-utils
 	pulseaudio-utils

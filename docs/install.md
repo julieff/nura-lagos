@@ -176,6 +176,19 @@ What works and what does not is listed in the [README](../README.md#state). Do n
 
 You can start the service from stage 1 again: `sudo systemctl start ModemManager`.
 
+## Mobile network
+
+**There are no calls, and no emergency calls, in either direction.** SMS and mobile data work.
+
+1. Put the SIM in while the phone is off. If it has a PIN, Nura asks for it.
+2. SMS work once the phone shows the network, about half a minute after the start.
+3. For mobile data, open the mobile network page in Settings and add an access point. Its name comes from your operator; look for "APN settings" on their website. A user name and password are **not supported yet**: they are ignored. Many operators name some but do not check them; with one that does, mobile data will not start.
+4. Switch mobile data on. When the name is new, the phone leaves the network for a moment. If the first try shows an error, switch it off and on once.
+
+Without the right name the phone may stay on 2G, and mobile data does not start. Roaming is off until you allow it.
+
+The first start copies the modem's settings and calibration from the phone's own partitions into `/var/lib/lagos-modem`. The partitions themselves are only read. Android and Nura therefore each keep their own copy, and flashing Nura again makes a new one. That folder holds your phone's IMEI and calibration: do not share it.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -188,6 +201,9 @@ You can start the service from stage 1 again: `sudo systemctl start ModemManager
 | `unknown reason` when flashing | You are in the bootloader's fastboot. Restart holding volume **up** |
 | Always ends in U-Boot's fastboot | It finds no Nura to start: flash the image again |
 | Storage is full, `df -h /` shows about 2 GB | The root filesystem did not grow at the first start. On the phone: `sudo resize2fs /dev/loop0p2`. It erases nothing. Images built with the current `tools/nura-build.sh` do not have this fault |
+| No mobile network | On the phone: `systemctl status lagos-modem lagos-modem-copy`. If `lagos-modem` says `failed`, the modem crashed several times in a row and stays off until the next start. If `lagos-modem-copy` says `failed`, its files could not be copied, for example because the storage is full; the next start tries again |
+| Still no mobile network after a restart | The copy of the modem's files may be damaged. `sudo systemctl stop lagos-modem`, `sudo mv /var/lib/lagos-modem/files /var/lib/lagos-modem/files.old`, then restart the phone: it makes a new copy |
+| SMS work, mobile data does not | Check the access point's name, then switch mobile data off and on |
 | Phone restarts every 3 minutes | The image was built without a user interface; see [recovery.md](recovery.md#installing-nura) |
 
 **Back to Android:** run `tools/flash-boot.sh backup/boot_a.img a` (slot `b`: `backup/boot_b.img b`), then do a factory reset, because Android's data is gone. Leave the bootloader unlocked. Details, and the way out when nothing starts, are in [recovery.md](recovery.md).

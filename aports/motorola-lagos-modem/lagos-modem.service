@@ -1,0 +1,30 @@
+# The modem runs as long as this does. Started by 82-lagos-modem.rules when its
+# driver is there.
+[Unit]
+Description=Files of the modem of the Moto G06
+Requires=lagos-modem-copy.service
+After=lagos-modem-copy.service
+# A modem that crashes again and again stays off.
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/libexec/motorola-lagos/lagos-modem-files /var/lib/lagos-modem/files
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+StateDirectory=lagos-modem
+StateDirectoryMode=0700
+UMask=0077
+CapabilityBoundingSet=
+DeviceAllow=/dev/mtk_ccci_files rw
+DevicePolicy=closed
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=none
+RestrictNamespaces=yes

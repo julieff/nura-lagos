@@ -104,6 +104,21 @@ for file in /usr/lib/firmware/spk-fs1800.bin /usr/share/alsa/ucm2/Motorola/lagos
     debugfs -R "stat $file" "$tmp/p2" 2>/dev/null | grep -q 'Inode:' || bad "the image has no $file"
 done
 
+# The modem: its driver, its file service and our ModemManager. The files of a
+# modem are private and no connection may be set up: neither can be in an image.
+for file in /usr/libexec/motorola-lagos/lagos-modem-files /usr/lib/systemd/system/lagos-modem.service /usr/lib/systemd/system/lagos-modem-copy.service \
+    /usr/lib/udev/rules.d/82-lagos-modem.rules /usr/lib/motorola-lagos-modemmanager/ModemManager \
+    /usr/lib/systemd/system/ModemManager.service.d/zz-motorola-lagos.conf; do
+    debugfs -R "stat $file" "$tmp/p2" 2>/dev/null | grep -q 'Inode:' || bad "the image has no $file"
+done
+mkdir "$tmp/modules" "$tmp/connections"
+debugfs -R "rdump /usr/lib/modules $tmp/modules" "$tmp/p2" >/dev/null 2>&1
+[ -n "$(find "$tmp/modules" -name 'mtk_ccci.ko*')" ] || bad "the image has no modem driver"
+debugfs -R "rdump /etc/NetworkManager $tmp/connections" "$tmp/p2" >/dev/null 2>&1
+! grep -rqE '^(type=gsm|\[gsm\])' "$tmp/connections" || bad "the image has a mobile connection"
+debugfs -R "stat /var/lib/lagos-modem/files" "$tmp/p2" 2>/dev/null | grep -q 'Inode:' &&
+    bad "the image has a modem's private files"
+
 # On the first start the root filesystem must grow to fill userdata: try it on
 # our copy (last, because it changes that). See finish-image.sh.
 truncate -s +256M "$tmp/p2"

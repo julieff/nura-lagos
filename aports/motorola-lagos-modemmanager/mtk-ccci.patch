@@ -1,0 +1,2274 @@
+diff --git a/meson.build b/meson.build
+index 9b8ab2d..deb3022 100644
+--- a/meson.build
++++ b/meson.build
+@@ -406,6 +406,7 @@ plugins_options_reqs = {
+   'option': {'available': true, 'shared': ['option']},
+   'option-hso': {'available': true, 'shared': ['option']},
+   'pantech': {'available': true, 'shared': []},
++  'mtk-ccci': {'available': true, 'shared': []},
+   'qcom-soc': {'available': enable_qmi, 'shared': []},
+   'quectel': {'available': true, 'shared': ['quectel']},
+   'rolling': {'available': true, 'shared': ['fibocom', 'mtk']},
+diff --git a/meson_options.txt b/meson_options.txt
+index 1aa0a45..2586030 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -58,6 +58,7 @@ option('plugin_novatel_lte', type: 'feature', value: 'auto', description: 'enabl
+ option('plugin_option', type: 'feature', value: 'auto', description: 'enable option plugin support')
+ option('plugin_option_hso', type: 'feature', value: 'auto', description: 'enable option hso plugin support')
+ option('plugin_pantech', type: 'feature', value: 'auto', description: 'enable pantech plugin support')
++option('plugin_mtk_ccci', type: 'feature', value: 'auto', description: 'enable mediatek ccci soc plugin support')
+ option('plugin_qcom_soc', type: 'feature', value: 'auto', description: 'enable qcom soc plugin support')
+ option('plugin_quectel', type: 'feature', value: 'auto', description: 'enable quectel plugin support')
+ option('plugin_rolling', type: 'feature', value: 'auto', description: 'enable rolling plugin support')
+diff --git a/src/plugins/meson.build b/src/plugins/meson.build
+index aac991d..e390a40 100644
+--- a/src/plugins/meson.build
++++ b/src/plugins/meson.build
+@@ -872,6 +872,21 @@ if plugins_options['pantech']
+   plugins_udev_rules += files('pantech/77-mm-pantech.rules')
+ endif
+ 
++# plugin: mtk-ccci
++if plugins_options['mtk-ccci']
++  sources = files(
++    'mtk-ccci/mm-broadband-bearer-mtk-ccci.c',
++    'mtk-ccci/mm-broadband-modem-mtk-ccci.c',
++    'mtk-ccci/mm-plugin-mtk-ccci.c',
++    'mtk-ccci/modem-link.c',
++  )
++
++  plugins += {'plugin-mtk-ccci': {
++    'plugin': true,
++    'module': {'sources': sources, 'include_directories': plugins_incs, 'c_args': '-DMM_MODULE_NAME="mtk-ccci"'},
++  }}
++endif
++
+ # plugin: qcom-soc
+ if plugins_options['qcom-soc']
+   test_udev_rules_dir_c_args = ['-DTESTUDEVRULESDIR_QCOM_SOC="@0@"'.format(plugins_dir / 'qcom-soc')]
+diff --git a/src/plugins/mm-builtin-plugins.c b/src/plugins/mm-builtin-plugins.c
+index c7f9163..1f65018 100644
+--- a/src/plugins/mm-builtin-plugins.c
++++ b/src/plugins/mm-builtin-plugins.c
+@@ -22,6 +22,9 @@
+ #if defined ENABLE_PLUGIN_ALTAIR_LTE
+ MMPlugin *mm_plugin_create_altair_lte (void);
+ #endif
++#if defined ENABLE_PLUGIN_MTK_CCCI
++MMPlugin *mm_plugin_create_mtk_ccci (void);
++#endif
+ #if defined ENABLE_PLUGIN_ANYDATA
+ MMPlugin *mm_plugin_create_anydata (void);
+ #endif
+@@ -160,6 +163,9 @@ mm_builtin_plugins_load (void)
+ #if defined ENABLE_PLUGIN_ALTAIR_LTE
+     PREPEND_PLUGIN (altair_lte);
+ #endif
++#if defined ENABLE_PLUGIN_MTK_CCCI
++    PREPEND_PLUGIN (mtk_ccci);
++#endif
+ #if defined ENABLE_PLUGIN_ANYDATA
+     PREPEND_PLUGIN (anydata);
+ #endif
+diff --git a/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.c b/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.c
+new file mode 100644
+index 0000000..18965ce
+--- /dev/null
++++ b/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.c
+@@ -0,0 +1,948 @@
++/* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details:
++ *
++ * Copyright (C) 2026 nikuzo <buelaniki@gmail.com>
++ * Copyright (C) 2026 julieff
++ */
++
++#include <config.h>
++
++#include <errno.h>
++#include <stdlib.h>
++#include <string.h>
++#include <arpa/inet.h>
++
++#include <ModemManager.h>
++#define _LIBMM_INSIDE_MM
++#include <libmm-glib.h>
++
++#include "mm-base-modem-at.h"
++#include "mm-broadband-bearer-mtk-ccci.h"
++#include "mm-log.h"
++#include "mm-modem-helpers.h"
++#include "mm-bind.h"
++#include "mm-port-net.h"
++#include "modem-link.h"
++
++/*
++ * MediaTek SoC modems (MT6768 and friends) don't bind +CGACT contexts to
++ * network interfaces. They have commands of their own:
++ *
++ *   AT+EDALLOW=1                        allow data on this SIM
++ *   AT+EAPNACT=1,"<apn>","default",0    connect; the modem picks a link and
++ *                                       reports it in +EIF: <number>, ifup, ...
++ *                                       where <number> % 100 is the link
++ *   AT+EIF=<number>,"ifst","up",<type>  confirm that the link is up
++ *   AT+CGCONTRDP                        find the connection (aid) and DNS
++ *   AT+EPDN=<aid>,"addr"                IPv4 address / IPv6 link-local
++ *   AT+EAPNACT=0,<aid>,0                disconnect
++ *
++ * The kernel's driver has a network interface for link 0, and makes one for
++ * another link when asked (modem-link.c).
++ */
++
++/* The link may be reported after the OK. */
++#define LINK_TRIES 100
++#define LINK_MS    100
++
++#define UNKNOWN_AID G_MAXUINT
++
++G_DEFINE_TYPE (MMBroadbandBearerMtkCcci, mm_broadband_bearer_mtk_ccci, MM_TYPE_BROADBAND_BEARER)
++
++struct _MMBroadbandBearerMtkCcciPrivate {
++    guint    aid;
++    gboolean activating;    /* the next link that comes up is ours */
++    gboolean disconnecting;
++    gboolean has_link;
++    gboolean link_down;
++    guint    link_number;
++    guint    link_type;
++};
++
++/*****************************************************************************/
++/* Helpers */
++
++/* Split an AT response line into its comma separated fields, unquoted */
++static GPtrArray *
++split_fields (const gchar *str)
++{
++    GPtrArray *fields;
++    GString   *field;
++    gboolean   quoted = FALSE;
++
++    fields = g_ptr_array_new_with_free_func (g_free);
++    field = g_string_new (NULL);
++    for (; *str; str++) {
++        if (*str == '"')
++            quoted = !quoted;
++        else if (*str == ',' && !quoted) {
++            g_ptr_array_add (fields, g_strstrip (g_string_free (field, FALSE)));
++            field = g_string_new (NULL);
++        } else
++            g_string_append_c (field, *str);
++    }
++    g_ptr_array_add (fields, g_strstrip (g_string_free (field, FALSE)));
++    return fields;
++}
++
++/* The modem prints IPv6 addresses as 16 dotted decimal bytes, with an
++ * optional "/prefix". Returns a printable address, or NULL. */
++static gchar *
++parse_address (const gchar *str,
++               guint       *out_prefix,
++               gboolean    *out_ipv6)
++{
++    g_auto(GStrv)  parts = NULL;
++    g_autofree gchar *addr = NULL;
++    const gchar   *slash;
++    guint8         bytes[16];
++    gchar          buf[INET6_ADDRSTRLEN];
++    guint          n, i;
++
++    if (!str || !str[0])
++        return NULL;
++
++    slash = strchr (str, '/');
++    addr = slash ? g_strndup (str, slash - str) : g_strdup (str);
++    if (out_prefix)
++        *out_prefix = slash ? (guint) atoi (slash + 1) : 0;
++
++    parts = g_strsplit (addr, ".", -1);
++    n = g_strv_length (parts);
++    if (n != 4 && n != 16)
++        return NULL;
++    for (i = 0; i < n; i++) {
++        guint v;
++
++        if (!mm_get_uint_from_str (parts[i], &v) || v > 255)
++            return NULL;
++        bytes[i] = v;
++    }
++    if (!inet_ntop (n == 4 ? AF_INET : AF_INET6, bytes, buf, sizeof (buf)))
++        return NULL;
++    if (out_ipv6)
++        *out_ipv6 = (n == 16);
++    return g_strdup (buf);
++}
++
++/*****************************************************************************/
++/* 3GPP Connect sequence */
++
++typedef enum {
++    CONNECT_STEP_FIRST,
++    CONNECT_STEP_APN,
++    CONNECT_STEP_EDALLOW,
++    CONNECT_STEP_STALE_CHECK,
++    CONNECT_STEP_STALE_DEACTIVATE,
++    CONNECT_STEP_EAPNACT,
++    CONNECT_STEP_LINK,
++    CONNECT_STEP_CONFIRM_UP,
++    CONNECT_STEP_CGCONTRDP,
++    CONNECT_STEP_EPDN_ADDR,
++    CONNECT_STEP_LAST,
++} ConnectStep;
++
++typedef struct {
++    MMBaseModem      *modem;
++    MMPortSerialAt   *primary;
++    MMPort           *data;
++    ConnectStep       step;
++    gchar            *apn;
++    guint             link_tries;
++    guint             stale_aid;
++    guint             aid;
++    MMBearerIpConfig *ipv4_config;
++    MMBearerIpConfig *ipv6_config;
++    GPtrArray        *dns4;
++    GPtrArray        *dns6;
++} ConnectContext;
++
++static void
++connect_context_free (ConnectContext *ctx)
++{
++    g_clear_object (&ctx->ipv4_config);
++    g_clear_object (&ctx->ipv6_config);
++    g_ptr_array_unref (ctx->dns4);
++    g_ptr_array_unref (ctx->dns6);
++    g_free (ctx->apn);
++    g_clear_object (&ctx->data);
++    g_object_unref (ctx->primary);
++    g_object_unref (ctx->modem);
++    g_slice_free (ConnectContext, ctx);
++}
++
++static MMBearerConnectResult *
++connect_3gpp_finish (MMBroadbandBearer  *self,
++                     GAsyncResult       *res,
++                     GError            **error)
++{
++    return g_task_propagate_pointer (G_TASK (res), error);
++}
++
++static void connect_step (GTask *task);
++
++static void
++use_apn_ready (MMBroadbandModemMtkCcci *modem,
++               GAsyncResult            *res,
++               GTask                   *task)
++{
++    ConnectContext *ctx;
++    GError         *error = NULL;
++
++    ctx = g_task_get_task_data (task);
++    if (!mm_broadband_modem_mtk_ccci_use_apn_finish (modem, res, &error)) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    ctx->step++;
++    connect_step (task);
++}
++
++static gboolean
++link_wait_cb (GTask *task)
++{
++    connect_step (task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++edallow_ready (MMBaseModem  *modem,
++               GAsyncResult *res,
++               GTask        *task)
++{
++    ConnectContext   *ctx;
++    g_autoptr(GError) error = NULL;
++
++    ctx = g_task_get_task_data (task);
++    /* Not fatal: data may already be allowed */
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error))
++        mm_obj_dbg (g_task_get_source_object (task), "couldn't allow data: %s", error->message);
++    ctx->step++;
++    connect_step (task);
++}
++
++static void
++eapnact_ready (MMBaseModem  *modem,
++               GAsyncResult *res,
++               GTask        *task)
++{
++    ConnectContext *ctx;
++    GError         *error = NULL;
++
++    ctx = g_task_get_task_data (task);
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error)) {
++        g_prefix_error (&error, "PDN activation failed: ");
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    ctx->step++;
++    connect_step (task);
++}
++
++/* +CGCONTRDP: <aid>,<bearer id>,<apn>,<local addr>,<gw>,<dns1>,<dns2>,...
++ * has a line for each connection and family. There is at most one of ours; the
++ * network may use another name for it than we do. One for calls ("ims") is not
++ * ours. Returns the aid, or UNKNOWN_AID. */
++static guint
++parse_cgcontrdp (const gchar *response,
++                 GPtrArray   *dns4,
++                 GPtrArray   *dns6)
++{
++    g_auto(GStrv) lines = NULL;
++    guint         found = UNKNOWN_AID;
++    guint         i;
++
++    lines = g_strsplit (response, "\n", -1);
++    for (i = 0; lines[i]; i++) {
++        g_autoptr(GPtrArray) fields = NULL;
++        const gchar         *line;
++        guint                aid;
++        guint                j;
++
++        line = g_strstrip (lines[i]);
++        if (!g_str_has_prefix (line, "+CGCONTRDP:"))
++            continue;
++        fields = split_fields (line + strlen ("+CGCONTRDP:"));
++        if (fields->len < 3 || !mm_get_uint_from_str (g_ptr_array_index (fields, 0), &aid))
++            continue;
++        if (g_ascii_strncasecmp (g_ptr_array_index (fields, 2), "ims", 3) == 0)
++            continue;
++        if (found != UNKNOWN_AID && found != aid)
++            continue;
++        found = aid;
++
++        for (j = 5; dns4 && dns6 && j < 7 && j < fields->len; j++) {
++            gchar    *dns;
++            gboolean  ipv6 = FALSE;
++
++            dns = parse_address (g_ptr_array_index (fields, j), NULL, &ipv6);
++            if (dns)
++                g_ptr_array_add (ipv6 ? dns6 : dns4, dns);
++        }
++    }
++    return found;
++}
++
++static void
++stale_check_ready (MMBaseModem  *modem,
++                   GAsyncResult *res,
++                   GTask        *task)
++{
++    ConnectContext *ctx;
++    const gchar    *response;
++
++    ctx = g_task_get_task_data (task);
++    response = mm_base_modem_at_command_full_finish (modem, res, NULL);
++    if (response)
++        ctx->stale_aid = parse_cgcontrdp (response, NULL, NULL);
++    /* A PDN still bound from before (e.g. the daemon restarted while
++     * connected) must be released first, or the activation fails */
++    ctx->step = (ctx->stale_aid != UNKNOWN_AID) ? CONNECT_STEP_STALE_DEACTIVATE : CONNECT_STEP_EAPNACT;
++    connect_step (task);
++}
++
++static void
++stale_deactivate_ready (MMBaseModem  *modem,
++                        GAsyncResult *res,
++                        GTask        *task)
++{
++    ConnectContext   *ctx;
++    g_autoptr(GError) error = NULL;
++
++    ctx = g_task_get_task_data (task);
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error))
++        mm_obj_dbg (g_task_get_source_object (task), "couldn't release stale PDN %u: %s",
++                    ctx->stale_aid, error->message);
++    ctx->step++;
++    connect_step (task);
++}
++
++static void
++confirm_up_ready (MMBaseModem  *modem,
++                  GAsyncResult *res,
++                  GTask        *task)
++{
++    MMBroadbandBearerMtkCcci *self = g_task_get_source_object (task);
++    ConnectContext           *ctx;
++    g_autoptr(GError)         error = NULL;
++
++    ctx = g_task_get_task_data (task);
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error))
++        mm_obj_dbg (self, "couldn't confirm interface %u up: %s",
++                    self->priv->link_number, error->message);
++    ctx->step++;
++    connect_step (task);
++}
++
++static void
++cgcontrdp_ready (MMBaseModem  *modem,
++                 GAsyncResult *res,
++                 GTask        *task)
++{
++    MMBroadbandBearerMtkCcci *self;
++    ConnectContext           *ctx;
++    const gchar              *response;
++    GError                   *error = NULL;
++
++    self = g_task_get_source_object (task);
++    ctx = g_task_get_task_data (task);
++
++    response = mm_base_modem_at_command_full_finish (modem, res, &error);
++    if (!response) {
++        g_prefix_error (&error, "couldn't read PDN parameters: ");
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++
++    ctx->aid = parse_cgcontrdp (response, ctx->dns4, ctx->dns6);
++
++    if (ctx->aid == UNKNOWN_AID) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                 "the connection is not listed");
++        g_object_unref (task);
++        return;
++    }
++
++    mm_obj_dbg (self, "the connection is aid %u", ctx->aid);
++    ctx->step++;
++    connect_step (task);
++}
++
++static void
++epdn_addr_ready (MMBaseModem  *modem,
++                 GAsyncResult *res,
++                 GTask        *task)
++{
++    ConnectContext *ctx;
++    const gchar    *response;
++    g_auto(GStrv)   lines = NULL;
++    GError         *error = NULL;
++    guint           i;
++
++    ctx = g_task_get_task_data (task);
++
++    response = mm_base_modem_at_command_full_finish (modem, res, &error);
++    if (!response) {
++        g_prefix_error (&error, "couldn't read PDN addresses: ");
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++
++    /* +EPDN: <aid>, "addr", <type>, "<address>" (one line per address) */
++    lines = g_strsplit (response, "\n", -1);
++    for (i = 0; lines[i]; i++) {
++        g_autoptr(GPtrArray) fields = NULL;
++        g_autofree gchar    *address = NULL;
++        const gchar         *line;
++        gboolean             ipv6 = FALSE;
++        guint                prefix = 0;
++
++        line = g_strstrip (lines[i]);
++        if (!g_str_has_prefix (line, "+EPDN:"))
++            continue;
++        fields = split_fields (line + strlen ("+EPDN:"));
++        if (fields->len < 4 || g_strcmp0 (g_ptr_array_index (fields, 1), "addr") != 0)
++            continue;
++        address = parse_address (g_ptr_array_index (fields, 3), &prefix, &ipv6);
++        if (!address)
++            continue;
++
++        if (!ipv6 && !ctx->ipv4_config) {
++            ctx->ipv4_config = mm_bearer_ip_config_new ();
++            mm_bearer_ip_config_set_method (ctx->ipv4_config, MM_BEARER_IP_METHOD_STATIC);
++            mm_bearer_ip_config_set_address (ctx->ipv4_config, address);
++            mm_bearer_ip_config_set_prefix (ctx->ipv4_config, 32);
++            if (ctx->dns4->len) {
++                g_ptr_array_add (ctx->dns4, NULL);
++                mm_bearer_ip_config_set_dns (ctx->ipv4_config, (const gchar **) ctx->dns4->pdata);
++                g_ptr_array_remove_index (ctx->dns4, ctx->dns4->len - 1);
++            }
++        } else if (ipv6 && !ctx->ipv6_config) {
++            /* A link-local address carries the interface identifier the
++             * network expects; the global address comes from SLAAC */
++            ctx->ipv6_config = mm_bearer_ip_config_new ();
++            mm_bearer_ip_config_set_method (ctx->ipv6_config, MM_BEARER_IP_METHOD_STATIC);
++            mm_bearer_ip_config_set_address (ctx->ipv6_config, address);
++            mm_bearer_ip_config_set_prefix (ctx->ipv6_config, prefix ? prefix : 64);
++            /* The modem reports no gateway, NetworkManager requires one.
++             * ccmni is a raw IP NOARP link, so any other link-local next
++             * hop reaches the network */
++            mm_bearer_ip_config_set_gateway (ctx->ipv6_config,
++                                             g_strcmp0 (address, "fe80::1") ? "fe80::1" : "fe80::2");
++            if (ctx->dns6->len) {
++                g_ptr_array_add (ctx->dns6, NULL);
++                mm_bearer_ip_config_set_dns (ctx->ipv6_config, (const gchar **) ctx->dns6->pdata);
++                g_ptr_array_remove_index (ctx->dns6, ctx->dns6->len - 1);
++            }
++        }
++    }
++
++    if (!ctx->ipv4_config && !ctx->ipv6_config) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                 "no address for PDN aid %u", ctx->aid);
++        g_object_unref (task);
++        return;
++    }
++
++    ctx->step++;
++    connect_step (task);
++}
++
++static void
++connect_step (GTask *task)
++{
++    MMBroadbandBearerMtkCcci *self;
++    ConnectContext           *ctx;
++    g_autofree gchar         *command = NULL;
++
++    self = g_task_get_source_object (task);
++    ctx = g_task_get_task_data (task);
++
++    if (g_task_return_error_if_cancelled (task)) {
++        g_object_unref (task);
++        return;
++    }
++
++    switch (ctx->step) {
++    case CONNECT_STEP_FIRST:
++        ctx->step++;
++        /* fall through */
++
++    case CONNECT_STEP_APN:
++        mm_broadband_modem_mtk_ccci_use_apn (MM_BROADBAND_MODEM_MTK_CCCI (ctx->modem),
++                                             ctx->primary,
++                                             ctx->apn,
++                                             g_task_get_cancellable (task),
++                                             (GAsyncReadyCallback) use_apn_ready,
++                                             task);
++        return;
++
++    case CONNECT_STEP_EDALLOW:
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       "+EDALLOW=1",
++                                       10,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) edallow_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_STALE_CHECK:
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       "+CGCONTRDP",
++                                       10,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) stale_check_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_STALE_DEACTIVATE:
++        command = g_strdup_printf ("+EAPNACT=0,%u,0", ctx->stale_aid);
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       command,
++                                       MM_BASE_BEARER_DEFAULT_DISCONNECTION_TIMEOUT,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) stale_deactivate_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_EAPNACT: {
++        g_autofree gchar *apn = NULL;
++
++        self->priv->activating = TRUE;
++        self->priv->has_link = self->priv->link_down = FALSE;
++        apn = mm_at_quote_string (ctx->apn);
++        command = g_strdup_printf ("+EAPNACT=1,%s,\"default\",0", apn);
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       command,
++                                       MM_BASE_BEARER_DEFAULT_CONNECTION_TIMEOUT,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) eapnact_ready,
++                                       task);
++        return;
++    }
++
++    case CONNECT_STEP_LINK:
++        if (!self->priv->has_link) {
++            if (++ctx->link_tries > LINK_TRIES) {
++                g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                         "the modem names no link for the connection");
++                g_object_unref (task);
++                return;
++            }
++            g_timeout_add (LINK_MS, (GSourceFunc) link_wait_cb, task);
++            return;
++        }
++        ctx->step++;
++        /* fall through */
++
++    case CONNECT_STEP_CONFIRM_UP:
++        command = g_strdup_printf ("+EIF=%u,\"ifst\",\"up\",%u", self->priv->link_number, self->priv->link_type);
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       command,
++                                       10,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) confirm_up_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_CGCONTRDP:
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       "+CGCONTRDP",
++                                       10,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) cgcontrdp_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_EPDN_ADDR:
++        command = g_strdup_printf ("+EPDN=%u,\"addr\"", ctx->aid);
++        mm_base_modem_at_command_full (ctx->modem,
++                                       MM_IFACE_PORT_AT (ctx->primary),
++                                       command,
++                                       10,
++                                       FALSE, FALSE,
++                                       g_task_get_cancellable (task),
++                                       (GAsyncReadyCallback) epdn_addr_ready,
++                                       task);
++        return;
++
++    case CONNECT_STEP_LAST: {
++        gchar parent[16];
++        gchar ifname[24];
++        guint link = self->priv->link_number % 100;
++        gint  ret;
++
++        if (self->priv->link_down) {
++            g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                     "the connection has ended again");
++            g_object_unref (task);
++            return;
++        }
++        if (!link_parent (mm_port_get_device (MM_PORT (ctx->primary)), parent, sizeof (parent)) ||
++            !link_name (parent, link, ifname, sizeof (ifname)))
++            ret = EINVAL;
++        else
++            /* The kernel has made the one of link 0. */
++            ret = link ? link_make (parent, ifname, link) : 0;
++        if (ret) {
++            g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                     "no network interface for link %u: %s", link, g_strerror (ret));
++            g_object_unref (task);
++            return;
++        }
++        ctx->data = MM_PORT (mm_port_net_new (ifname));
++        self->priv->aid = ctx->aid;
++        self->priv->activating = FALSE;
++        mm_broadband_modem_mtk_ccci_keep_apn (MM_BROADBAND_MODEM_MTK_CCCI (ctx->modem));
++        mm_obj_msg (self, "connected on %s", ifname);
++        g_task_return_pointer (task,
++                               mm_bearer_connect_result_new (ctx->data, ctx->ipv4_config, ctx->ipv6_config),
++                               (GDestroyNotify) mm_bearer_connect_result_unref);
++        g_object_unref (task);
++        return;
++    }
++
++    default:
++        g_assert_not_reached ();
++    }
++}
++
++static void
++connect_3gpp (MMBroadbandBearer   *self,
++              MMBroadbandModem    *modem,
++              MMPortSerialAt      *primary,
++              MMPortSerialAt      *secondary,
++              GCancellable        *cancellable,
++              GAsyncReadyCallback  callback,
++              gpointer             user_data)
++{
++    ConnectContext *ctx;
++    GTask          *task;
++    const gchar    *apn;
++
++    task = g_task_new (self, cancellable, callback, user_data);
++
++    apn = mm_bearer_properties_get_apn (mm_base_bearer_peek_config (MM_BASE_BEARER (self)));
++    if (!apn || !apn[0]) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_INVALID_ARGS,
++                                 "an APN is required");
++        g_object_unref (task);
++        return;
++    }
++    /* How this modem takes a login is not known. Many operators name one and
++     * do not check it: try without. */
++    if (mm_bearer_properties_get_user (mm_base_bearer_peek_config (MM_BASE_BEARER (self))) ||
++        mm_bearer_properties_get_password (mm_base_bearer_peek_config (MM_BASE_BEARER (self))))
++        mm_obj_warn (self, "user name and password are not used with this modem");
++
++    ctx = g_slice_new0 (ConnectContext);
++    ctx->modem = MM_BASE_MODEM (g_object_ref (modem));
++    ctx->primary = g_object_ref (primary);
++    ctx->step = CONNECT_STEP_FIRST;
++    ctx->apn = g_strdup (apn);
++    ctx->stale_aid = UNKNOWN_AID;
++    ctx->aid = UNKNOWN_AID;
++    ctx->dns4 = g_ptr_array_new_with_free_func (g_free);
++    ctx->dns6 = g_ptr_array_new_with_free_func (g_free);
++
++    g_task_set_task_data (task, ctx, (GDestroyNotify) connect_context_free);
++    connect_step (task);
++}
++
++/*****************************************************************************/
++/* 3GPP Disconnect sequence */
++
++static gboolean
++disconnect_3gpp_finish (MMBroadbandBearer  *self,
++                        GAsyncResult       *res,
++                        GError            **error)
++{
++    return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++static void
++eapnact_deactivate_ready (MMBaseModem  *modem,
++                          GAsyncResult *res,
++                          GTask        *task)
++{
++    MMBroadbandBearerMtkCcci *self;
++    GError                   *error = NULL;
++
++    self = g_task_get_source_object (task);
++    self->priv->disconnecting = FALSE;
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error)) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    self->priv->aid = UNKNOWN_AID;
++    g_task_return_boolean (task, TRUE);
++    g_object_unref (task);
++}
++
++static void
++disconnect_3gpp (MMBroadbandBearer   *_self,
++                 MMBroadbandModem    *modem,
++                 MMPortSerialAt      *primary,
++                 MMPortSerialAt      *secondary,
++                 MMPort              *data,
++                 guint                cid,
++                 GAsyncReadyCallback  callback,
++                 gpointer             user_data)
++{
++    MMBroadbandBearerMtkCcci *self = MM_BROADBAND_BEARER_MTK_CCCI (_self);
++    g_autofree gchar         *command = NULL;
++    GTask                    *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++
++    if (self->priv->aid == UNKNOWN_AID) {
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++
++    self->priv->disconnecting = TRUE;
++    command = g_strdup_printf ("+EAPNACT=0,%u,0", self->priv->aid);
++    mm_base_modem_at_command_full (MM_BASE_MODEM (modem),
++                                   MM_IFACE_PORT_AT (primary),
++                                   command,
++                                   MM_BASE_BEARER_DEFAULT_DISCONNECTION_TIMEOUT,
++                                   FALSE, FALSE,
++                                   NULL,
++                                   (GAsyncReadyCallback) eapnact_deactivate_ready,
++                                   task);
++}
++
++/*****************************************************************************/
++/* Connection status monitoring */
++
++static MMBearerConnectionStatus
++load_connection_status_finish (MMBaseBearer  *self,
++                               GAsyncResult  *res,
++                               GError       **error)
++{
++    GError *inner_error = NULL;
++    gssize  value;
++
++    value = g_task_propagate_int (G_TASK (res), &inner_error);
++    if (inner_error) {
++        g_propagate_error (error, inner_error);
++        return MM_BEARER_CONNECTION_STATUS_UNKNOWN;
++    }
++    return (MMBearerConnectionStatus) value;
++}
++
++static void
++cgact_query_ready (MMBaseModem  *modem,
++                   GAsyncResult *res,
++                   GTask        *task)
++{
++    MMBroadbandBearerMtkCcci *self;
++    const gchar              *response;
++    GError                   *error = NULL;
++    GList                    *list = NULL;
++    GList                    *l;
++    MMBearerConnectionStatus  status = MM_BEARER_CONNECTION_STATUS_DISCONNECTED;
++
++    self = g_task_get_source_object (task);
++
++    response = mm_base_modem_at_command_finish (modem, res, &error);
++    if (response)
++        list = mm_3gpp_parse_cgact_read_response (response, &error);
++    if (error) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++
++    for (l = list; l; l = g_list_next (l)) {
++        MM3gppPdpContextActive *pdp = l->data;
++
++        if (pdp->cid == self->priv->aid && pdp->active) {
++            status = MM_BEARER_CONNECTION_STATUS_CONNECTED;
++            break;
++        }
++    }
++    mm_3gpp_pdp_context_active_list_free (list);
++
++    g_task_return_int (task, (gssize) status);
++    g_object_unref (task);
++}
++
++static void
++load_connection_status (MMBaseBearer        *_self,
++                        GAsyncReadyCallback  callback,
++                        gpointer             user_data)
++{
++    MMBroadbandBearerMtkCcci *self = MM_BROADBAND_BEARER_MTK_CCCI (_self);
++    g_autoptr(MMBaseModem)    modem = NULL;
++    MMIfacePortAt            *port;
++    GTask                    *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++
++    if (self->priv->aid == UNKNOWN_AID) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                 "couldn't load connection status: no active PDN");
++        g_object_unref (task);
++        return;
++    }
++
++    g_object_get (self, MM_BASE_BEARER_MODEM, &modem, NULL);
++    port = mm_base_modem_peek_best_at_port (modem, NULL);
++    if (!port) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_UNSUPPORTED,
++                                 "couldn't load connection status: no control port available");
++        g_object_unref (task);
++        return;
++    }
++
++    mm_base_modem_at_command_full (modem,
++                                   port,
++                                   "+CGACT?",
++                                   3,
++                                   FALSE, FALSE,
++                                   NULL,
++                                   (GAsyncReadyCallback) cgact_query_ready,
++                                   task);
++}
++
++/*****************************************************************************/
++/* Links */
++
++void
++mm_broadband_bearer_mtk_ccci_link (MMBroadbandBearerMtkCcci *self,
++                                   guint                     number,
++                                   gboolean                  up,
++                                   guint                     type)
++{
++    if (up) {
++        if (!self->priv->activating || self->priv->has_link)
++            return;
++        self->priv->has_link = TRUE;
++        self->priv->link_down = FALSE;
++        self->priv->link_number = number;
++        self->priv->link_type = type;
++        return;
++    }
++    if (!self->priv->has_link || self->priv->link_number != number)
++        return;
++    self->priv->link_down = TRUE;
++    /* While we connect or disconnect, that finds out by itself. */
++    if (self->priv->aid != UNKNOWN_AID && !self->priv->disconnecting)
++        mm_base_bearer_report_connection_status (MM_BASE_BEARER (self),
++                                                 MM_BEARER_CONNECTION_STATUS_DISCONNECTED);
++}
++
++/*****************************************************************************/
++
++static void
++report_connection_status (MMBaseBearer             *self,
++                          MMBearerConnectionStatus  status,
++                          const GError             *connection_error)
++{
++    if (status == MM_BEARER_CONNECTION_STATUS_DISCONNECTED)
++        MM_BROADBAND_BEARER_MTK_CCCI (self)->priv->aid = UNKNOWN_AID;
++
++    MM_BASE_BEARER_CLASS (mm_broadband_bearer_mtk_ccci_parent_class)->report_connection_status (
++        self, status, connection_error);
++}
++
++/*****************************************************************************/
++
++MMBaseBearer *
++mm_broadband_bearer_mtk_ccci_new_finish (GAsyncResult  *res,
++                                         GError       **error)
++{
++    GObject *bearer;
++    GObject *source;
++
++    source = g_async_result_get_source_object (res);
++    bearer = g_async_initable_new_finish (G_ASYNC_INITABLE (source), res, error);
++    g_object_unref (source);
++
++    if (!bearer)
++        return NULL;
++
++    /* Only export valid bearers */
++    mm_base_bearer_export (MM_BASE_BEARER (bearer));
++
++    return MM_BASE_BEARER (bearer);
++}
++
++void
++mm_broadband_bearer_mtk_ccci_new (MMBroadbandModemMtkCcci *modem,
++                                  MMBearerProperties      *config,
++                                  GCancellable            *cancellable,
++                                  GAsyncReadyCallback      callback,
++                                  gpointer                 user_data)
++{
++    g_async_initable_new_async (
++        MM_TYPE_BROADBAND_BEARER_MTK_CCCI,
++        G_PRIORITY_DEFAULT,
++        cancellable,
++        callback,
++        user_data,
++        MM_BASE_BEARER_MODEM,  modem,
++        MM_BIND_TO,            G_OBJECT (modem),
++        MM_BASE_BEARER_CONFIG, config,
++        NULL);
++}
++
++static void
++mm_broadband_bearer_mtk_ccci_init (MMBroadbandBearerMtkCcci *self)
++{
++    self->priv = G_TYPE_INSTANCE_GET_PRIVATE (self,
++                                              MM_TYPE_BROADBAND_BEARER_MTK_CCCI,
++                                              MMBroadbandBearerMtkCcciPrivate);
++    self->priv->aid = UNKNOWN_AID;
++}
++
++static void
++mm_broadband_bearer_mtk_ccci_class_init (MMBroadbandBearerMtkCcciClass *klass)
++{
++    GObjectClass           *object_class           = G_OBJECT_CLASS (klass);
++    MMBaseBearerClass      *base_bearer_class      = MM_BASE_BEARER_CLASS (klass);
++    MMBroadbandBearerClass *broadband_bearer_class = MM_BROADBAND_BEARER_CLASS (klass);
++
++    g_type_class_add_private (object_class, sizeof (MMBroadbandBearerMtkCcciPrivate));
++
++    base_bearer_class->load_connection_status = load_connection_status;
++    base_bearer_class->load_connection_status_finish = load_connection_status_finish;
++    base_bearer_class->report_connection_status = report_connection_status;
++#if defined WITH_SUSPEND_RESUME
++    base_bearer_class->reload_connection_status = load_connection_status;
++    base_bearer_class->reload_connection_status_finish = load_connection_status_finish;
++#endif
++
++    broadband_bearer_class->connect_3gpp = connect_3gpp;
++    broadband_bearer_class->connect_3gpp_finish = connect_3gpp_finish;
++    broadband_bearer_class->disconnect_3gpp = disconnect_3gpp;
++    broadband_bearer_class->disconnect_3gpp_finish = disconnect_3gpp_finish;
++}
+diff --git a/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.h b/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.h
+new file mode 100644
+index 0000000..75c34f8
+--- /dev/null
++++ b/src/plugins/mtk-ccci/mm-broadband-bearer-mtk-ccci.h
+@@ -0,0 +1,65 @@
++/* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details:
++ *
++ * Copyright (C) 2026 nikuzo <buelaniki@gmail.com>
++ */
++
++#ifndef MM_BROADBAND_BEARER_MTK_CCCI_H
++#define MM_BROADBAND_BEARER_MTK_CCCI_H
++
++#include <glib.h>
++#include <glib-object.h>
++
++#define _LIBMM_INSIDE_MM
++#include <libmm-glib.h>
++
++#include "mm-broadband-bearer.h"
++#include "mm-broadband-modem-mtk-ccci.h"
++
++#define MM_TYPE_BROADBAND_BEARER_MTK_CCCI            (mm_broadband_bearer_mtk_ccci_get_type ())
++#define MM_BROADBAND_BEARER_MTK_CCCI(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), MM_TYPE_BROADBAND_BEARER_MTK_CCCI, MMBroadbandBearerMtkCcci))
++#define MM_BROADBAND_BEARER_MTK_CCCI_CLASS(klass)    (G_TYPE_CHECK_CLASS_CAST ((klass),  MM_TYPE_BROADBAND_BEARER_MTK_CCCI, MMBroadbandBearerMtkCcciClass))
++#define MM_IS_BROADBAND_BEARER_MTK_CCCI(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), MM_TYPE_BROADBAND_BEARER_MTK_CCCI))
++#define MM_IS_BROADBAND_BEARER_MTK_CCCI_CLASS(klass) (G_TYPE_CHECK_CLASS_TYPE ((klass),  MM_TYPE_BROADBAND_BEARER_MTK_CCCI))
++#define MM_BROADBAND_BEARER_MTK_CCCI_GET_CLASS(obj)  (G_TYPE_INSTANCE_GET_CLASS ((obj),  MM_TYPE_BROADBAND_BEARER_MTK_CCCI, MMBroadbandBearerMtkCcciClass))
++
++typedef struct _MMBroadbandBearerMtkCcci MMBroadbandBearerMtkCcci;
++typedef struct _MMBroadbandBearerMtkCcciClass MMBroadbandBearerMtkCcciClass;
++typedef struct _MMBroadbandBearerMtkCcciPrivate MMBroadbandBearerMtkCcciPrivate;
++
++struct _MMBroadbandBearerMtkCcci {
++    MMBroadbandBearer parent;
++    MMBroadbandBearerMtkCcciPrivate *priv;
++};
++
++struct _MMBroadbandBearerMtkCcciClass {
++    MMBroadbandBearerClass parent;
++};
++
++GType mm_broadband_bearer_mtk_ccci_get_type (void);
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (MMBroadbandBearerMtkCcci, g_object_unref)
++
++void          mm_broadband_bearer_mtk_ccci_new        (MMBroadbandModemMtkCcci *modem,
++                                                       MMBearerProperties      *config,
++                                                       GCancellable            *cancellable,
++                                                       GAsyncReadyCallback      callback,
++                                                       gpointer                 user_data);
++MMBaseBearer *mm_broadband_bearer_mtk_ccci_new_finish (GAsyncResult            *res,
++                                                       GError                 **error);
++
++/* The modem reports a link of a connection: up, or down. */
++void          mm_broadband_bearer_mtk_ccci_link       (MMBroadbandBearerMtkCcci *self,
++                                                       guint                     number,
++                                                       gboolean                  up,
++                                                       guint                     type);
++
++#endif /* MM_BROADBAND_BEARER_MTK_CCCI_H */
+diff --git a/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.c b/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.c
+new file mode 100644
+index 0000000..14ff098
+--- /dev/null
++++ b/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.c
+@@ -0,0 +1,865 @@
++/* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details:
++ *
++ * Copyright (C) 2026 nikuzo <buelaniki@gmail.com>
++ * Copyright (C) 2026 julieff
++ */
++
++#include <config.h>
++
++#include <errno.h>
++#include <fcntl.h>
++#include <string.h>
++#include <unistd.h>
++#include <glib/gstdio.h>
++
++#include <ModemManager.h>
++#define _LIBMM_INSIDE_MM
++#include <libmm-glib.h>
++
++#include "mm-base-modem-at.h"
++#include "mm-bearer-list.h"
++#include "mm-iface-modem.h"
++#include "mm-iface-modem-messaging.h"
++#include "mm-iface-modem-voice.h"
++#include "mm-log-object.h"
++#include "mm-broadband-modem-mtk-ccci.h"
++#include "mm-broadband-bearer-mtk-ccci.h"
++
++static void iface_modem_init           (MMIfaceModemInterface          *iface);
++static void iface_modem_messaging_init (MMIfaceModemMessagingInterface *iface);
++static void iface_modem_voice_init     (MMIfaceModemVoiceInterface     *iface);
++
++static MMIfaceModemMessagingInterface *iface_modem_messaging_parent;
++
++G_DEFINE_TYPE_EXTENDED (MMBroadbandModemMtkCcci, mm_broadband_modem_mtk_ccci, MM_TYPE_BROADBAND_MODEM, 0,
++                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM, iface_modem_init)
++                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM_MESSAGING, iface_modem_messaging_init)
++                        G_IMPLEMENT_INTERFACE (MM_TYPE_IFACE_MODEM_VOICE, iface_modem_voice_init))
++
++/* The modem must have been silent for this long before the SIM is switched on,
++ * or it crashes: it answers before it has finished starting. */
++#define QUIET_SECS       3
++#define QUIET_LIMIT_SECS 60
++#define EFUN_SECS        60
++/* How often to ask for a SIM that is not found, once a second */
++#define SIM_TRIES        10
++#define SIM_LIMIT        60
++#define REGISTER_SECS    60
++/* How often to ask whether SMS are ready, once a second; it takes about 5 */
++#define SMS_TRIES        30
++#define APN_MAX          100
++
++struct _MMBroadbandModemMtkCcciPrivate {
++    GRegex *eif_regex;
++    GRegex *any_regex;
++    gint64  heard;      /* when it last said something by itself */
++    gchar  *apn;        /* the access point name that the modem has */
++};
++
++/*****************************************************************************/
++/* Commands in a row; the first error ends them */
++
++typedef struct {
++    MMPortSerialAt *port;
++    GPtrArray      *commands;
++    guint           next;
++} RowContext;
++
++static void
++row_context_free (RowContext *ctx)
++{
++    g_object_unref (ctx->port);
++    g_ptr_array_unref (ctx->commands);
++    g_free (ctx);
++}
++
++static void row_step (GTask *task);
++
++static void
++row_ready (MMBaseModem  *modem,
++           GAsyncResult *res,
++           GTask        *task)
++{
++    GError *error = NULL;
++
++    if (!mm_base_modem_at_command_full_finish (modem, res, &error)) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    row_step (task);
++}
++
++static void
++row_step (GTask *task)
++{
++    RowContext *ctx = g_task_get_task_data (task);
++
++    if (ctx->next == ctx->commands->len) {
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++    mm_base_modem_at_command_full (g_task_get_source_object (task),
++                                   MM_IFACE_PORT_AT (ctx->port),
++                                   g_ptr_array_index (ctx->commands, ctx->next++),
++                                   EFUN_SECS,
++                                   FALSE, FALSE, NULL,
++                                   (GAsyncReadyCallback) row_ready,
++                                   task);
++}
++
++/* Takes the commands. */
++static void
++row_run (MMBroadbandModemMtkCcci *self,
++         MMPortSerialAt          *port,
++         GPtrArray               *commands,
++         GAsyncReadyCallback      callback,
++         gpointer                 user_data)
++{
++    RowContext *ctx;
++    GTask      *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    ctx = g_new0 (RowContext, 1);
++    ctx->port = g_object_ref (port);
++    ctx->commands = commands;
++    g_task_set_task_data (task, ctx, (GDestroyNotify) row_context_free);
++    row_step (task);
++}
++
++/*****************************************************************************/
++/* Access point name
++ *
++ * The modem needs it before the radio is on: with another one, connections
++ * are refused. So the last one that worked is kept in a file for the next
++ * start, and a new one is set in flight mode. */
++
++static gboolean
++is_apn (const gchar *apn)
++{
++    gsize i;
++
++    if (!apn || !apn[0] || strlen (apn) > APN_MAX)
++        return FALSE;
++    for (i = 0; apn[i]; i++)
++        if (!g_ascii_isalnum (apn[i]) && apn[i] != '.' && apn[i] != '-')
++            return FALSE;
++    return TRUE;
++}
++
++static gchar *
++apn_file (void)
++{
++    const gchar *dir = NULL;
++
++#if defined WITH_TESTS
++    dir = g_getenv ("MM_LAGOS_STATE");
++#endif
++    return g_build_filename (dir ? dir : "/var/lib/ModemManager", "lagos-apn", NULL);
++}
++
++static void
++load_apn (MMBroadbandModemMtkCcci *self)
++{
++    g_autofree gchar *path = apn_file ();
++    g_autofree gchar *apn = NULL;
++
++    if (!g_file_get_contents (path, &apn, NULL, NULL))
++        return;
++    g_strchomp (apn);
++    if (is_apn (apn)) {
++        g_free (self->priv->apn);
++        self->priv->apn = g_steal_pointer (&apn);
++    }
++}
++
++void
++mm_broadband_modem_mtk_ccci_keep_apn (MMBroadbandModemMtkCcci *self)
++{
++    g_autofree gchar  *path = apn_file ();
++    g_autofree gchar  *dir = g_path_get_dirname (path);
++    g_autofree gchar  *old = NULL;
++    g_autofree gchar  *text = g_strconcat (self->priv->apn, "\n", NULL);
++    g_autoptr(GError)  error = NULL;
++
++    if (g_file_get_contents (path, &old, NULL, NULL) && !strcmp (old, text))
++        return;
++    g_mkdir_with_parents (dir, 0700);
++    if (!g_file_set_contents_full (path, text, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0600, &error))
++        mm_obj_warn (self, "cannot keep the access point name: %s", error->message);
++}
++
++static void
++add_apn_commands (GPtrArray   *commands,
++                  const gchar *apn)
++{
++    g_ptr_array_add (commands, g_strdup_printf ("+CGDCONT=1,\"IPV4V6\",\"%s\"", apn));
++    g_ptr_array_add (commands, g_strdup_printf ("+EIAAPN=\"%s\",0,\"IPV4V6\",\"IPV4V6\",1,\"\",\"\"", apn));
++}
++
++typedef struct {
++    MMPortSerialAt *port;
++    gchar          *apn;
++    guint           tries;
++} UseApnContext;
++
++static void
++use_apn_context_free (UseApnContext *ctx)
++{
++    g_object_unref (ctx->port);
++    g_free (ctx->apn);
++    g_free (ctx);
++}
++
++gboolean
++mm_broadband_modem_mtk_ccci_use_apn_finish (MMBroadbandModemMtkCcci  *self,
++                                            GAsyncResult             *res,
++                                            GError                  **error)
++{
++    return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++/* +COPS names a network only when registered. The answers to +CREG? and the
++ * like never get here: the handler of the unsolicited ones takes them. */
++static gboolean ask_registered (GTask *task);
++
++static void
++registered_ready (MMBaseModem  *modem,
++                  GAsyncResult *res,
++                  GTask        *task)
++{
++    UseApnContext *ctx = g_task_get_task_data (task);
++    const gchar   *response;
++
++    response = mm_base_modem_at_command_full_finish (modem, res, NULL);
++    if (response && g_regex_match_simple ("COPS:\\s*\\d\\s*,", response, 0, 0)) {
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++    if (++ctx->tries >= REGISTER_SECS) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_FAILED,
++                                 "not registered with the new access point name");
++        g_object_unref (task);
++        return;
++    }
++    g_timeout_add_seconds (1, (GSourceFunc) ask_registered, task);
++}
++
++static gboolean
++ask_registered (GTask *task)
++{
++    UseApnContext *ctx = g_task_get_task_data (task);
++
++    if (g_task_return_error_if_cancelled (task)) {
++        g_object_unref (task);
++        return G_SOURCE_REMOVE;
++    }
++    mm_base_modem_at_command_full (g_task_get_source_object (task),
++                                   MM_IFACE_PORT_AT (ctx->port),
++                                   "+COPS?",
++                                   10, FALSE, FALSE, NULL,
++                                   (GAsyncReadyCallback) registered_ready,
++                                   task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++radio_on_ready (MMBroadbandModemMtkCcci *self,
++                GAsyncResult            *res,
++                GTask                   *task)
++{
++    GError *error = NULL;
++
++    if (!g_task_propagate_boolean (G_TASK (res), &error)) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    ask_registered (task);
++}
++
++static void
++new_apn_ready (MMBroadbandModemMtkCcci *self,
++               GAsyncResult            *res,
++               GTask                   *task)
++{
++    UseApnContext     *ctx = g_task_get_task_data (task);
++    GPtrArray         *commands;
++    g_autoptr(GError)  error = NULL;
++
++    g_clear_pointer (&self->priv->apn, g_free);
++    if (g_task_propagate_boolean (G_TASK (res), &error))
++        self->priv->apn = g_strdup (ctx->apn);
++    else
++        mm_obj_warn (self, "the modem does not take the access point name: %s", error->message);
++
++    /* Whatever happened, the radio goes on again. */
++    commands = g_ptr_array_new_with_free_func (g_free);
++    g_ptr_array_add (commands, g_strdup ("+CFUN=1"));
++    row_run (self, ctx->port, commands, (GAsyncReadyCallback) radio_on_ready, task);
++}
++
++void
++mm_broadband_modem_mtk_ccci_use_apn (MMBroadbandModemMtkCcci *self,
++                                     MMPortSerialAt          *port,
++                                     const gchar             *apn,
++                                     GCancellable            *cancellable,
++                                     GAsyncReadyCallback      callback,
++                                     gpointer                 user_data)
++{
++    UseApnContext *ctx;
++    GPtrArray     *commands;
++    GTask         *task;
++
++    task = g_task_new (self, cancellable, callback, user_data);
++    if (!is_apn (apn)) {
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_INVALID_ARGS,
++                                 "not the name of an access point");
++        g_object_unref (task);
++        return;
++    }
++    if (!g_strcmp0 (apn, self->priv->apn)) {
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++
++    mm_obj_msg (self, "a new access point name: the radio goes off and on once");
++    ctx = g_new0 (UseApnContext, 1);
++    ctx->port = g_object_ref (port);
++    ctx->apn = g_strdup (apn);
++    g_task_set_task_data (task, ctx, (GDestroyNotify) use_apn_context_free);
++    commands = g_ptr_array_new_with_free_func (g_free);
++    g_ptr_array_add (commands, g_strdup ("+CFUN=4"));
++    add_apn_commands (commands, apn);
++    row_run (self, port, commands, (GAsyncReadyCallback) new_apn_ready, task);
++}
++
++/*****************************************************************************/
++/* Links
++ *
++ * The modem says "+EIF: <number>, ifup, <type>, ..." for a new connection and
++ * "+EIF: <number>, ifdown, ..." for one that has ended, whoever ended it. A link
++ * that is down stays reserved until we confirm it; when all are used up,
++ * connections fail until the modem restarts. */
++
++typedef struct {
++    guint    number;
++    guint    type;
++    gboolean up;
++} LinkEvent;
++
++static void
++tell_bearer (MMBaseBearer *bearer,
++             LinkEvent    *event)
++{
++    if (MM_IS_BROADBAND_BEARER_MTK_CCCI (bearer))
++        mm_broadband_bearer_mtk_ccci_link (MM_BROADBAND_BEARER_MTK_CCCI (bearer),
++                                           event->number, event->up, event->type);
++}
++
++static void
++eif_received (MMPortSerialAt          *port,
++              GMatchInfo              *match_info,
++              MMBroadbandModemMtkCcci *self)
++{
++    g_autoptr(MMBearerList) list = NULL;
++    g_autofree gchar       *what = NULL;
++    g_autofree gchar       *command = NULL;
++    LinkEvent               event = { .type = 3 };
++
++    if (!mm_get_uint_from_match_info (match_info, 1, &event.number))
++        return;
++    what = g_match_info_fetch (match_info, 2);
++    event.up = !g_strcmp0 (what, "ifup");
++    if (event.up)
++        mm_get_uint_from_match_info (match_info, 3, &event.type);
++    else {
++        command = g_strdup_printf ("+EIF=%u,\"ifst\",\"down\",0", event.number);
++        mm_base_modem_at_command_full (MM_BASE_MODEM (self), MM_IFACE_PORT_AT (port), command,
++                                       10, FALSE, FALSE, NULL, NULL, NULL);
++    }
++
++    g_object_get (self, MM_IFACE_MODEM_BEARER_LIST, &list, NULL);
++    if (list)
++        mm_bearer_list_foreach (list, (MMBearerListForeachFunc) tell_bearer, &event);
++}
++
++static void
++anything_received (MMPortSerialAt          *port,
++                   GMatchInfo              *match_info,
++                   MMBroadbandModemMtkCcci *self)
++{
++    self->priv->heard = g_get_monotonic_time ();
++}
++
++static void
++setup_ports (MMBroadbandModem *_self)
++{
++    MMBroadbandModemMtkCcci *self = MM_BROADBAND_MODEM_MTK_CCCI (_self);
++    MMPortSerialAt          *port;
++
++    MM_BROADBAND_MODEM_CLASS (mm_broadband_modem_mtk_ccci_parent_class)->setup_ports (_self);
++
++    /* There is only one. */
++    port = mm_base_modem_peek_port_primary (MM_BASE_MODEM (self));
++    if (!port)
++        return;
++    mm_port_serial_at_add_unsolicited_msg_handler (
++        port, self->priv->eif_regex,
++        (MMPortSerialAtUnsolicitedMsgFn) eif_received, self, NULL);
++    mm_port_serial_at_add_unsolicited_msg_handler (
++        port, self->priv->any_regex,
++        (MMPortSerialAtUnsolicitedMsgFn) anything_received, self, NULL);
++    mm_port_serial_at_enable_unsolicited_msg_handler (port, self->priv->any_regex, FALSE);
++}
++
++/*****************************************************************************/
++/* Initialization: switch the SIM on, if it is not */
++
++typedef struct {
++    gpointer        parent_ctx;
++    MMPortSerialAt *port;
++    gint64          began;
++    guint           tries;
++    guint           none;
++} StartContext;
++
++static void
++start_context_free (StartContext *ctx)
++{
++    g_clear_object (&ctx->port);
++    g_free (ctx);
++}
++
++static gpointer
++initialization_started_finish (MMBroadbandModem  *self,
++                               GAsyncResult      *res,
++                               GError           **error)
++{
++    return g_task_propagate_pointer (G_TASK (res), error);
++}
++
++/* The rest of the initialization finds out what is wrong with the SIM. */
++static void
++start_done (GTask *task)
++{
++    StartContext *ctx = g_task_get_task_data (task);
++
++    g_task_return_pointer (task, ctx->parent_ctx, NULL);
++    g_object_unref (task);
++}
++
++static gboolean ask_sim (GTask *task);
++
++static void
++sim_ready (MMBaseModem  *modem,
++           GAsyncResult *res,
++           GTask        *task)
++{
++    StartContext      *ctx = g_task_get_task_data (task);
++    g_autoptr(GError)  error = NULL;
++
++    if (mm_base_modem_at_command_full_finish (modem, res, &error)) {
++        start_done (task);
++        return;
++    }
++    /* It needs a moment to find the SIM. */
++    if (g_error_matches (error, MM_MOBILE_EQUIPMENT_ERROR, MM_MOBILE_EQUIPMENT_ERROR_SIM_NOT_INSERTED))
++        ctx->none++;
++    else
++        ctx->none = 0;
++    if (ctx->none >= SIM_TRIES || ++ctx->tries >= SIM_LIMIT)
++        start_done (task);
++    else
++        g_timeout_add_seconds (1, (GSourceFunc) ask_sim, task);
++}
++
++static gboolean
++ask_sim (GTask *task)
++{
++    StartContext *ctx = g_task_get_task_data (task);
++
++    mm_base_modem_at_command_full (g_task_get_source_object (task), MM_IFACE_PORT_AT (ctx->port),
++                                   "+CPIN?", 10, FALSE, FALSE, NULL,
++                                   (GAsyncReadyCallback) sim_ready, task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++sim_on_ready (MMBroadbandModemMtkCcci *self,
++              GAsyncResult            *res,
++              GTask                   *task)
++{
++    g_autoptr(GError) error = NULL;
++
++    if (!g_task_propagate_boolean (G_TASK (res), &error)) {
++        mm_obj_warn (self, "cannot switch the SIM on: %s", error->message);
++        start_done (task);
++        return;
++    }
++    ask_sim (task);
++}
++
++static gboolean
++wait_quiet (GTask *task)
++{
++    MMBroadbandModemMtkCcci *self = g_task_get_source_object (task);
++    StartContext            *ctx = g_task_get_task_data (task);
++    gint64                   now = g_get_monotonic_time ();
++    GPtrArray               *commands;
++
++    if (now - self->priv->heard < QUIET_SECS * G_USEC_PER_SEC) {
++        if (now - ctx->began < QUIET_LIMIT_SECS * G_USEC_PER_SEC)
++            return G_SOURCE_CONTINUE;
++        mm_obj_warn (self, "the modem does not finish starting: the SIM stays off");
++        mm_port_serial_at_enable_unsolicited_msg_handler (ctx->port, self->priv->any_regex, FALSE);
++        start_done (task);
++        return G_SOURCE_REMOVE;
++    }
++    mm_port_serial_at_enable_unsolicited_msg_handler (ctx->port, self->priv->any_regex, FALSE);
++
++    /* Nothing may be sent before this has been answered: it would stop it. */
++    mm_obj_msg (self, "switching the SIM on");
++    commands = g_ptr_array_new_with_free_func (g_free);
++    g_ptr_array_add (commands, g_strdup ("+EFUN=1"));
++    row_run (self, ctx->port, commands, (GAsyncReadyCallback) sim_on_ready, task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++begin_quiet (GTask *task)
++{
++    MMBroadbandModemMtkCcci *self = g_task_get_source_object (task);
++    StartContext            *ctx = g_task_get_task_data (task);
++
++    ctx->began = self->priv->heard = g_get_monotonic_time ();
++    mm_port_serial_at_enable_unsolicited_msg_handler (ctx->port, self->priv->any_regex, TRUE);
++    g_timeout_add (200, (GSourceFunc) wait_quiet, task);
++}
++
++static void
++kept_apn_ready (MMBroadbandModemMtkCcci *self,
++                GAsyncResult            *res,
++                GTask                   *task)
++{
++    /* Then the next connection sets it. */
++    if (!g_task_propagate_boolean (G_TASK (res), NULL))
++        g_clear_pointer (&self->priv->apn, g_free);
++    begin_quiet (task);
++}
++
++static void
++functions_ready (MMBaseModem  *modem,
++                 GAsyncResult *res,
++                 GTask        *task)
++{
++    MMBroadbandModemMtkCcci *self = MM_BROADBAND_MODEM_MTK_CCCI (modem);
++    StartContext            *ctx = g_task_get_task_data (task);
++    const gchar             *response;
++    GPtrArray               *commands;
++
++    /* 0: SIM and radio are off, as after each start of the modem */
++    response = mm_base_modem_at_command_full_finish (modem, res, NULL);
++    if (!response || !g_regex_match_simple ("CFUN:\\s*0", response, 0, 0)) {
++        start_done (task);
++        return;
++    }
++    if (!self->priv->apn) {
++        begin_quiet (task);
++        return;
++    }
++    commands = g_ptr_array_new_with_free_func (g_free);
++    add_apn_commands (commands, self->priv->apn);
++    row_run (self, ctx->port, commands, (GAsyncReadyCallback) kept_apn_ready, task);
++}
++
++static void
++parent_started_ready (MMBroadbandModem *_self,
++                      GAsyncResult     *res,
++                      GTask            *task)
++{
++    MMBroadbandModemMtkCcci *self = MM_BROADBAND_MODEM_MTK_CCCI (_self);
++    StartContext            *ctx = g_task_get_task_data (task);
++    GError                  *error = NULL;
++
++    ctx->parent_ctx = MM_BROADBAND_MODEM_CLASS (mm_broadband_modem_mtk_ccci_parent_class)->initialization_started_finish (
++        _self, res, &error);
++    if (error) {
++        g_task_return_error (task, error);
++        g_object_unref (task);
++        return;
++    }
++    ctx->port = mm_base_modem_get_port_primary (MM_BASE_MODEM (self));
++    load_apn (self);
++    mm_base_modem_at_command_full (MM_BASE_MODEM (self), MM_IFACE_PORT_AT (ctx->port),
++                                   "+CFUN?", 10, FALSE, FALSE, NULL,
++                                   (GAsyncReadyCallback) functions_ready, task);
++}
++
++static void
++initialization_started (MMBroadbandModem    *self,
++                        GAsyncReadyCallback  callback,
++                        gpointer             user_data)
++{
++    GTask *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    g_task_set_task_data (task, g_new0 (StartContext, 1), (GDestroyNotify) start_context_free);
++    MM_BROADBAND_MODEM_CLASS (mm_broadband_modem_mtk_ccci_parent_class)->initialization_started (
++        self, (GAsyncReadyCallback) parent_started_ready, task);
++}
++
++/*****************************************************************************/
++/* Flight mode: only the radio goes off, the SIM stays on */
++
++static void
++modem_power_down (MMIfaceModem        *self,
++                  GAsyncReadyCallback  callback,
++                  gpointer             user_data)
++{
++    mm_base_modem_at_command (MM_BASE_MODEM (self), "+CFUN=4", 30, FALSE, callback, user_data);
++}
++
++static gboolean
++modem_power_down_finish (MMIfaceModem  *self,
++                         GAsyncResult  *res,
++                         GError       **error)
++{
++    return !!mm_base_modem_at_command_finish (MM_BASE_MODEM (self), res, error);
++}
++
++/*****************************************************************************/
++/* Check if Messaging supported (Messaging interface)
++ *
++ * The modem refuses everything about SMS until some seconds after the SIM is
++ * ready. The setup is not repeated, so it must not begin before that: without
++ * a storage sending an SMS ends ModemManager, and new ones are not stored. */
++
++static gboolean ask_sms (GTask *task);
++
++static gboolean
++messaging_check_support_finish (MMIfaceModemMessaging  *self,
++                                GAsyncResult           *res,
++                                GError                **error)
++{
++    return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++static void
++parent_messaging_check_support_ready (MMIfaceModemMessaging *self,
++                                      GAsyncResult          *res,
++                                      GTask                 *task)
++{
++    GError *error = NULL;
++
++    if (!iface_modem_messaging_parent->check_support_finish (self, res, &error))
++        g_task_return_error (task, error);
++    else
++        g_task_return_boolean (task, TRUE);
++    g_object_unref (task);
++}
++
++static void
++sms_ready (MMBaseModem  *modem,
++           GAsyncResult *res,
++           GTask        *task)
++{
++    guint tries = GPOINTER_TO_UINT (g_task_get_task_data (task)) + 1;
++
++    if (mm_base_modem_at_command_finish (modem, res, NULL)) {
++        iface_modem_messaging_parent->check_support (MM_IFACE_MODEM_MESSAGING (modem),
++                                                     (GAsyncReadyCallback) parent_messaging_check_support_ready,
++                                                     task);
++        return;
++    }
++    if (tries >= SMS_TRIES) {
++        mm_obj_warn (modem, "the modem does not get ready for SMS");
++        g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_UNSUPPORTED, "SMS are not ready");
++        g_object_unref (task);
++        return;
++    }
++    g_task_set_task_data (task, GUINT_TO_POINTER (tries), NULL);
++    g_timeout_add_seconds (1, (GSourceFunc) ask_sms, task);
++}
++
++static gboolean
++ask_sms (GTask *task)
++{
++    mm_base_modem_at_command (g_task_get_source_object (task), "+CPMS?", 3, FALSE,
++                              (GAsyncReadyCallback) sms_ready, task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++messaging_check_support (MMIfaceModemMessaging *self,
++                         GAsyncReadyCallback    callback,
++                         gpointer               user_data)
++{
++    ask_sms (g_task_new (self, NULL, callback, user_data));
++}
++
++static void
++iface_modem_messaging_init (MMIfaceModemMessagingInterface *iface)
++{
++    iface_modem_messaging_parent = g_type_interface_peek_parent (iface);
++
++    iface->check_support = messaging_check_support;
++    iface->check_support_finish = messaging_check_support_finish;
++}
++
++/*****************************************************************************/
++/* Voice interface: not offered. A call would connect, but without sound. */
++
++static void
++voice_check_support (MMIfaceModemVoice   *self,
++                     GAsyncReadyCallback  callback,
++                     gpointer             user_data)
++{
++    GTask *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    g_task_return_boolean (task, FALSE);
++    g_object_unref (task);
++}
++
++static gboolean
++voice_check_support_finish (MMIfaceModemVoice  *self,
++                            GAsyncResult       *res,
++                            GError            **error)
++{
++    return g_task_propagate_boolean (G_TASK (res), error);
++}
++
++static void
++iface_modem_voice_init (MMIfaceModemVoiceInterface *iface)
++{
++    iface->check_support = voice_check_support;
++    iface->check_support_finish = voice_check_support_finish;
++}
++
++/*****************************************************************************/
++/* Create bearer (Modem interface) */
++
++static MMBaseBearer *
++modem_create_bearer_finish (MMIfaceModem  *self,
++                            GAsyncResult  *res,
++                            GError       **error)
++{
++    return g_task_propagate_pointer (G_TASK (res), error);
++}
++
++static void
++broadband_bearer_mtk_ccci_new_ready (GObject      *source,
++                                     GAsyncResult *res,
++                                     GTask        *task)
++{
++    MMBaseBearer *bearer;
++    GError       *error = NULL;
++
++    bearer = mm_broadband_bearer_mtk_ccci_new_finish (res, &error);
++    if (!bearer)
++        g_task_return_error (task, error);
++    else
++        g_task_return_pointer (task, bearer, g_object_unref);
++    g_object_unref (task);
++}
++
++static void
++modem_create_bearer (MMIfaceModem        *self,
++                     MMBearerProperties  *properties,
++                     GAsyncReadyCallback  callback,
++                     gpointer             user_data)
++{
++    GTask *task;
++
++    task = g_task_new (self, NULL, callback, user_data);
++    mm_broadband_bearer_mtk_ccci_new (MM_BROADBAND_MODEM_MTK_CCCI (self),
++                                      properties,
++                                      NULL, /* cancellable */
++                                      (GAsyncReadyCallback) broadband_bearer_mtk_ccci_new_ready,
++                                      task);
++}
++
++/*****************************************************************************/
++
++MMBroadbandModemMtkCcci *
++mm_broadband_modem_mtk_ccci_new (const gchar  *device,
++                                 const gchar  *physdev,
++                                 const gchar **drivers,
++                                 const gchar  *plugin,
++                                 guint16       vendor_id,
++                                 guint16       product_id)
++{
++    return g_object_new (MM_TYPE_BROADBAND_MODEM_MTK_CCCI,
++                         MM_BASE_MODEM_DEVICE,     device,
++                         MM_BASE_MODEM_PHYSDEV,    physdev,
++                         MM_BASE_MODEM_DRIVERS,    drivers,
++                         MM_BASE_MODEM_PLUGIN,     plugin,
++                         MM_BASE_MODEM_VENDOR_ID,  vendor_id,
++                         MM_BASE_MODEM_PRODUCT_ID, product_id,
++                         /* The bearer finds its own network interface. Data
++                          * never goes over the AT port, but without this it
++                          * would have to appear after the interface. */
++                         MM_BASE_MODEM_DATA_NET_SUPPORTED, TRUE,
++                         MM_BASE_MODEM_DATA_TTY_SUPPORTED, TRUE,
++                         NULL);
++}
++
++static void
++mm_broadband_modem_mtk_ccci_init (MMBroadbandModemMtkCcci *self)
++{
++    self->priv = G_TYPE_INSTANCE_GET_PRIVATE (self,
++                                              MM_TYPE_BROADBAND_MODEM_MTK_CCCI,
++                                              MMBroadbandModemMtkCcciPrivate);
++    self->priv->eif_regex = g_regex_new ("\\r\\n\\+EIF:\\s*(\\d+)\\s*,\\s*(ifup|ifdown)\\s*(?:,\\s*(\\d+))?[^\\r\\n]*\\r\\n",
++                                         G_REGEX_RAW | G_REGEX_OPTIMIZE, 0, NULL);
++    self->priv->any_regex = g_regex_new ("\\r\\n[^\\r\\n]+\\r\\n", G_REGEX_RAW | G_REGEX_OPTIMIZE, 0, NULL);
++}
++
++static void
++finalize (GObject *object)
++{
++    MMBroadbandModemMtkCcci *self = MM_BROADBAND_MODEM_MTK_CCCI (object);
++
++    g_regex_unref (self->priv->eif_regex);
++    g_regex_unref (self->priv->any_regex);
++    g_free (self->priv->apn);
++
++    G_OBJECT_CLASS (mm_broadband_modem_mtk_ccci_parent_class)->finalize (object);
++}
++
++static void
++iface_modem_init (MMIfaceModemInterface *iface)
++{
++    iface->modem_power_down = modem_power_down;
++    iface->modem_power_down_finish = modem_power_down_finish;
++    iface->create_bearer = modem_create_bearer;
++    iface->create_bearer_finish = modem_create_bearer_finish;
++}
++
++static void
++mm_broadband_modem_mtk_ccci_class_init (MMBroadbandModemMtkCcciClass *klass)
++{
++    GObjectClass          *object_class = G_OBJECT_CLASS (klass);
++    MMBroadbandModemClass *broadband_modem_class = MM_BROADBAND_MODEM_CLASS (klass);
++
++    g_type_class_add_private (object_class, sizeof (MMBroadbandModemMtkCcciPrivate));
++
++    object_class->finalize = finalize;
++    broadband_modem_class->setup_ports = setup_ports;
++    broadband_modem_class->initialization_started = initialization_started;
++    broadband_modem_class->initialization_started_finish = initialization_started_finish;
++}
+diff --git a/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.h b/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.h
+new file mode 100644
+index 0000000..d6f2006
+--- /dev/null
++++ b/src/plugins/mtk-ccci/mm-broadband-modem-mtk-ccci.h
+@@ -0,0 +1,65 @@
++/* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details:
++ *
++ * Copyright (C) 2026 nikuzo <buelaniki@gmail.com>
++ */
++
++#ifndef MM_BROADBAND_MODEM_MTK_CCCI_H
++#define MM_BROADBAND_MODEM_MTK_CCCI_H
++
++#include "mm-broadband-modem.h"
++
++#define MM_TYPE_BROADBAND_MODEM_MTK_CCCI            (mm_broadband_modem_mtk_ccci_get_type ())
++#define MM_BROADBAND_MODEM_MTK_CCCI(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), MM_TYPE_BROADBAND_MODEM_MTK_CCCI, MMBroadbandModemMtkCcci))
++#define MM_BROADBAND_MODEM_MTK_CCCI_CLASS(klass)    (G_TYPE_CHECK_CLASS_CAST ((klass),  MM_TYPE_BROADBAND_MODEM_MTK_CCCI, MMBroadbandModemMtkCcciClass))
++#define MM_IS_BROADBAND_MODEM_MTK_CCCI(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), MM_TYPE_BROADBAND_MODEM_MTK_CCCI))
++#define MM_IS_BROADBAND_MODEM_MTK_CCCI_CLASS(klass) (G_TYPE_CHECK_CLASS_TYPE ((klass),  MM_TYPE_BROADBAND_MODEM_MTK_CCCI))
++#define MM_BROADBAND_MODEM_MTK_CCCI_GET_CLASS(obj)  (G_TYPE_INSTANCE_GET_CLASS ((obj),  MM_TYPE_BROADBAND_MODEM_MTK_CCCI, MMBroadbandModemMtkCcciClass))
++
++typedef struct _MMBroadbandModemMtkCcci MMBroadbandModemMtkCcci;
++typedef struct _MMBroadbandModemMtkCcciClass MMBroadbandModemMtkCcciClass;
++typedef struct _MMBroadbandModemMtkCcciPrivate MMBroadbandModemMtkCcciPrivate;
++
++struct _MMBroadbandModemMtkCcci {
++    MMBroadbandModem parent;
++    MMBroadbandModemMtkCcciPrivate *priv;
++};
++
++struct _MMBroadbandModemMtkCcciClass {
++    MMBroadbandModemClass parent;
++};
++
++GType mm_broadband_modem_mtk_ccci_get_type (void);
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (MMBroadbandModemMtkCcci, g_object_unref)
++
++MMBroadbandModemMtkCcci *mm_broadband_modem_mtk_ccci_new (const gchar  *device,
++                                                          const gchar  *physdev,
++                                                          const gchar **drivers,
++                                                          const gchar  *plugin,
++                                                          guint16       vendor_id,
++                                                          guint16       product_id);
++
++/* Give the modem another access point name, if it has not got this one yet.
++ * The radio goes off and on for that. Ends when registered again. */
++void     mm_broadband_modem_mtk_ccci_use_apn        (MMBroadbandModemMtkCcci  *self,
++                                                     MMPortSerialAt           *port,
++                                                     const gchar              *apn,
++                                                     GCancellable             *cancellable,
++                                                     GAsyncReadyCallback       callback,
++                                                     gpointer                  user_data);
++gboolean mm_broadband_modem_mtk_ccci_use_apn_finish (MMBroadbandModemMtkCcci  *self,
++                                                     GAsyncResult             *res,
++                                                     GError                  **error);
++/* It works: use it from the next start on. */
++void     mm_broadband_modem_mtk_ccci_keep_apn       (MMBroadbandModemMtkCcci  *self);
++
++#endif /* MM_BROADBAND_MODEM_MTK_CCCI_H */
+diff --git a/src/plugins/mtk-ccci/mm-plugin-mtk-ccci.c b/src/plugins/mtk-ccci/mm-plugin-mtk-ccci.c
+new file mode 100644
+index 0000000..b7eb048
+--- /dev/null
++++ b/src/plugins/mtk-ccci/mm-plugin-mtk-ccci.c
+@@ -0,0 +1,82 @@
++/* -*- Mode: C; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- */
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details:
++ *
++ * Copyright (C) 2026 nikuzo <buelaniki@gmail.com>
++ */
++
++#include <string.h>
++#include <gmodule.h>
++
++#include "mm-plugin-common.h"
++#include "mm-broadband-modem-mtk-ccci.h"
++#include "mm-log.h"
++
++#define MM_TYPE_PLUGIN_MTK_CCCI mm_plugin_mtk_ccci_get_type ()
++MM_DEFINE_PLUGIN (MTK_CCCI, mtk_ccci, MtkCcci)
++
++/*****************************************************************************/
++
++static MMBaseModem *
++create_modem (MMPlugin     *self,
++              const gchar  *uid,
++              const gchar  *physdev,
++              const gchar **drivers,
++              guint16       vendor,
++              guint16       product,
++              guint16       subsystem_vendor,
++              guint16       subsystem_device,
++              GList        *probes,
++              GError      **error)
++{
++    mm_obj_dbg (self, "MediaTek CCCI SoC modem found...");
++    return MM_BASE_MODEM (mm_broadband_modem_mtk_ccci_new (uid,
++                                                           physdev,
++                                                           drivers,
++                                                           mm_plugin_get_name (self),
++                                                           vendor,
++                                                           product));
++}
++
++/*****************************************************************************/
++
++MM_PLUGIN_NAMED_CREATOR_SCOPE MMPlugin *
++mm_plugin_create_mtk_ccci (void)
++{
++    /* CCCI AT ports are reported in the wwan subsystem (see the udev kernel
++     * device), the ccmni data interfaces are net devices */
++    static const gchar *subsystems[] = { "wwan", "net", NULL };
++    static const gchar *udev_tags[] = {
++        "ID_MM_MTK_CCCI",
++        NULL
++    };
++
++    return MM_PLUGIN (
++        g_object_new (MM_TYPE_PLUGIN_MTK_CCCI,
++                      MM_PLUGIN_NAME,               MM_MODULE_NAME,
++                      MM_PLUGIN_ALLOWED_SUBSYSTEMS, subsystems,
++                      MM_PLUGIN_ALLOWED_UDEV_TAGS,  udev_tags,
++                      MM_PLUGIN_ALLOWED_AT,         TRUE,
++                      NULL));
++}
++
++static void
++mm_plugin_mtk_ccci_init (MMPluginMtkCcci *self)
++{
++}
++
++static void
++mm_plugin_mtk_ccci_class_init (MMPluginMtkCcciClass *klass)
++{
++    MMPluginClass *plugin_class = MM_PLUGIN_CLASS (klass);
++
++    plugin_class->create_modem = create_modem;
++}
+diff --git a/src/plugins/mtk-ccci/modem-link.c b/src/plugins/mtk-ccci/modem-link.c
+new file mode 100644
+index 0000000..0f16597
+--- /dev/null
++++ b/src/plugins/mtk-ccci/modem-link.c
+@@ -0,0 +1,116 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Network interfaces for the links of the modem. The kernel makes one for link
++ * 0; the modem changes between 0 and 1 from one connection to the next.
++ */
++#include <errno.h>
++#include <linux/if_link.h>
++#include <linux/rtnetlink.h>
++#include <linux/wwan.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/time.h>
++#include <unistd.h>
++
++#include "modem-link.h"
++
++#define LINKS 32	/* of the driver */
++
++int link_parent(const char *port, char *parent, size_t size)
++{
++	const char *s = strrchr(port, '/');
++	size_t digits;
++
++	s = s ? s + 1 : port;
++	if (strncmp(s, "wwan", 4))
++		return 0;
++	digits = strspn(s + 4, "0123456789");
++	if (!digits || strncmp(s + 4 + digits, "at", 2) || 4 + digits >= size)
++		return 0;
++	memcpy(parent, s, 4 + digits);
++	parent[4 + digits] = 0;
++	return 1;
++}
++
++int link_name(const char *parent, int link, char *name, size_t size)
++{
++	int n;
++
++	if (link < 0 || link >= LINKS)
++		return 0;
++	n = link ? snprintf(name, size, "%s.%d", parent, link) : snprintf(name, size, "%s", parent);
++	return n > 0 && (size_t)n < size;
++}
++
++/* Add an attribute at the end; NULL if there is no room. */
++static struct rtattr *add(struct nlmsghdr *h, size_t size, int type, const void *data, size_t len)
++{
++	struct rtattr *a = (void *)((char *)h + NLMSG_ALIGN(h->nlmsg_len));
++
++	if (NLMSG_ALIGN(h->nlmsg_len) + RTA_SPACE(len) > size)
++		return NULL;
++	a->rta_type = type;
++	a->rta_len = RTA_LENGTH(len);
++	if (len)
++		memcpy(RTA_DATA(a), data, len);
++	h->nlmsg_len = NLMSG_ALIGN(h->nlmsg_len) + RTA_SPACE(len);
++	return a;
++}
++
++size_t link_request(void *buf, size_t size, const char *parent, const char *name, int link)
++{
++	struct nlmsghdr *h = buf;
++	struct rtattr *info, *data;
++	__u32 id = link;
++
++	if (size < NLMSG_SPACE(sizeof(struct ifinfomsg)))
++		return 0;
++	memset(buf, 0, size);
++	h->nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg));
++	h->nlmsg_type = RTM_NEWLINK;
++	h->nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL;
++	if (!add(h, size, IFLA_IFNAME, name, strlen(name) + 1) ||
++	    !add(h, size, IFLA_PARENT_DEV_NAME, parent, strlen(parent) + 1))
++		return 0;
++	info = add(h, size, IFLA_LINKINFO, NULL, 0);
++	if (!info || !add(h, size, IFLA_INFO_KIND, "wwan", 5))
++		return 0;
++	data = add(h, size, IFLA_INFO_DATA, NULL, 0);
++	if (!data || !add(h, size, IFLA_WWAN_LINK_ID, &id, sizeof(id)))
++		return 0;
++	data->rta_len = (char *)h + h->nlmsg_len - (char *)data;
++	info->rta_len = (char *)h + h->nlmsg_len - (char *)info;
++	return h->nlmsg_len;
++}
++
++int link_make(const char *parent, const char *name, int link)
++{
++	struct { struct nlmsghdr h; struct nlmsgerr e; char rest[512]; } answer;
++	struct timeval wait = { .tv_sec = 5 };
++	_Alignas(NLMSG_ALIGNTO) char buf[256];
++	size_t len = link_request(buf, sizeof(buf), parent, name, link);
++	ssize_t got;
++	int fd, ret;
++
++	if (!len)
++		return EINVAL;
++	fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
++	if (fd < 0)
++		return errno;
++	if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait)) ||
++	    send(fd, buf, len, 0) != (ssize_t)len) {
++		ret = errno ? errno : EIO;
++	} else {
++		got = recv(fd, &answer, sizeof(answer), 0);
++		if (got < 0)
++			ret = errno;
++		else if (got < (ssize_t)NLMSG_LENGTH(sizeof(answer.e)) ||
++			 answer.h.nlmsg_type != NLMSG_ERROR)
++			ret = EIO;
++		else
++			ret = -answer.e.error;
++	}
++	close(fd);
++	return ret == EEXIST ? 0 : ret;
++}
+diff --git a/src/plugins/mtk-ccci/modem-link.h b/src/plugins/mtk-ccci/modem-link.h
+new file mode 100644
+index 0000000..7ac36ce
+--- /dev/null
++++ b/src/plugins/mtk-ccci/modem-link.h
+@@ -0,0 +1,17 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* Network interfaces for the links of the modem. */
++#ifndef MODEM_LINK_H
++#define MODEM_LINK_H
++
++#include <stddef.h>
++
++/* The WWAN device of an AT port: "wwan0" for "/dev/wwan0at0". 0 if it has none. */
++int link_parent(const char *port, char *parent, size_t size);
++/* Name of the interface for a link: the kernel makes that of link 0 itself. */
++int link_name(const char *parent, int link, char *name, size_t size);
++/* The request for one more interface; returns its length, 0 if it does not fit. */
++size_t link_request(void *buf, size_t size, const char *parent, const char *name, int link);
++/* Send it. 0, or an error number; an interface that is there already is fine. */
++int link_make(const char *parent, const char *name, int link);
++
++#endif

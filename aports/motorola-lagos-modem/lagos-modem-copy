@@ -4,12 +4,19 @@
 # they hold the IMEI and the radio calibration, which nobody can replace.
 # They are not mounted either, because their file systems were not closed
 # cleanly. Mounting a copy repairs the copy.
+# A copy that is there already stays as it is: the modem writes to it.
 # Usage: lagos-modem-copy DIR
 set -eu
 umask 077
 dir=${1:?usage: lagos-modem-copy DIR}
 dir=${dir%/}
-[ ! -e "$dir" ] || { echo "$dir is there already" >&2; exit 1; }
+sysfs=${SYSFS:-/sys} devfs=${DEVFS:-/dev}	# others in the test only
+if [ -e "$dir" ]; then
+    # It gets this name only when it is complete.
+    [ ! -d "$dir/Z" ] || exit 0
+    echo "$dir is something else" >&2
+    exit 1
+fi
 new=$dir.new
 work=$dir.work
 cleanup() {
@@ -19,10 +26,10 @@ cleanup() {
 }
 
 partition() {
-    for u in /sys/class/block/*/uevent; do
+    for u in "$sysfs"/class/block/*/uevent; do
         grep -qx "PARTNAME=$1" "$u" || continue
         u=${u%/uevent}
-        echo "/dev/${u##*/}"
+        echo "$devfs/${u##*/}"
         return
     done
     echo "no partition $1" >&2
@@ -60,6 +67,11 @@ take protect1 md X
 take protect2 md Y
 take nvcfg . S
 mkdir "$new/U" "$new/Q"
+# In Android they belong to several users. The service is root, but without the
+# right to open the files of others.
+chown -R 0:0 "$new"
+chmod -R u+rwX,go= "$new"
 sync
 # Never a half copy under the final name
 mv "$new" "$dir"
+sync

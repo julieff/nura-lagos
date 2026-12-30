@@ -1,0 +1,17 @@
+# Only the first time, this copies the modem's files from the phone's
+# partitions. It is a service of its own because lagos-modem.service may not
+# open any device but the modem's.
+[Unit]
+Description=Copy of the files of the modem of the Moto G06
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/motorola-lagos/lagos-modem-copy /var/lib/lagos-modem/files
+TimeoutStartSec=120
+StateDirectory=lagos-modem
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+# It mounts copies of the partitions, which nobody else needs to see.
+PrivateMounts=yes
+PrivateNetwork=yes

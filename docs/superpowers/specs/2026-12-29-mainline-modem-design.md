@@ -246,6 +246,35 @@ On the phone, 2026-12-30, in the test image:
 - **Interrupt:** the one of the data engine is active high, unlike the modem's others.
 - **Not tested:** umlauts in an SMS, two connections at the same time, roaming.
 
+## Results of stage 5
+
+In the installed Nura on the first phone, 2026-12-30, from our packages:
+
+- **From the user interface:** mobile data off and on, flight mode, an SMS each way with data
+  off. Wi-Fi, Bluetooth, sound and the fingerprint reader still work.
+- **Measured:** 100 of 100 big pings, 12 connections, data again 20 s after a crash of the
+  modem and 1 s after waking up. In 5 minutes with nothing running no packet was sent.
+- **First start of the modem:** the bootloader leaves its power domain off, but without the
+  reset set. Switching it on like that failed; the power domain driver now sets the reset
+  first. Switching it off and on again, as in stage 2, could jam its bus until a restart.
+- **The copy is a service of its own.** systemd's rules for devices also hold for an
+  `ExecStartPre=+`, so the locked-down file service could not read the partitions. The files
+  must belong to root, because that service may not open those of other users.
+- **SMS:** the modem refuses their setup until about 5 s after the SIM is ready. ModemManager
+  does not repeat it, and then stops when an SMS is sent and does not store new ones. The
+  plugin waits until the modem answers.
+- **Access point:** after a new name the plugin switches the radio off and on once.
+- **Sleep:** NetworkManager ends mobile data before the phone sleeps, with any modem, and
+  starts it again afterwards. We keep that.
+- **Clean install:** the first start copied the modem's files in 2.2 s, and a new access
+  point name connected at the first try.
+- **Without use:** 10 minutes connected in the fresh system, with Wi-Fi off, cost 0 bytes.
+- **The phone's partitions:** `nvram` is as in the backup. The four others are not, because the
+  backup was made while Android used them and Android ran again afterwards. No date in them is
+  later than 2026-12-20, before this work. Compare with a copy made after Android's last start.
+- **A login for the access point** is ignored, with a warning in the log.
+- **Not tested:** a SIM with a PIN, a second SIM, roaming, taking the SIM out.
+
 ## Risks
 
 - **The secure firmware or bus protection may reject our start sequence**, which can reset

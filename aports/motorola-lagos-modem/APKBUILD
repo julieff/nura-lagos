@@ -1,0 +1,56 @@
+# The modem's file service. The driver is in linux-julieff-lagos. The modem's
+# files are private and different in each phone: they are copied on the phone,
+# and never in this package.
+maintainer="julieff <julieff@users.noreply.github.com>"
+pkgname=motorola-lagos-modem
+pkgver=1
+pkgrel=1
+pkgdesc="File service for the modem of the Motorola Moto G06"
+url="https://github.com/julieff/nura-lagos"
+arch="aarch64"
+license="GPL-2.0-only"
+options="!check"
+depends="
+	linux-julieff-lagos
+	util-linux
+"
+makedepends="linux-headers"
+source="
+	lagos-modem-files.c
+	modem-files.c
+	modem-files.h
+	modem-proto.c
+	modem-proto.h
+	lagos-modem-copy
+	lagos-modem.service
+	lagos-modem-copy.service
+	82-lagos-modem.rules
+"
+
+build() {
+	cd "$srcdir"
+	${CC:-gcc} $CFLAGS -std=gnu11 $LDFLAGS -o lagos-modem-files \
+		lagos-modem-files.c modem-files.c modem-proto.c
+}
+
+package() {
+	cd "$srcdir"
+	install -Dm755 lagos-modem-files lagos-modem-copy \
+		-t "$pkgdir"/usr/libexec/motorola-lagos
+	install -Dm644 lagos-modem.service lagos-modem-copy.service \
+		-t "$pkgdir"/usr/lib/systemd/system
+	install -Dm644 82-lagos-modem.rules \
+		-t "$pkgdir"/usr/lib/udev/rules.d
+}
+
+sha512sums="
+6c304b8f7a6fc4289a03d034ba64d66480926a846ba6b501977638ee7c2b37d8781d09d36bd14d2dbc512bef399abafaade5671cbe56b011c6630caa3cef0bd3  lagos-modem-files.c
+b32a486ac4d670f413f245b3303688850093223882399e873ca0ebf40e93412f74a5b5a6325f5a175d0a3996281edb940c519dfac6bbe5d7e22eb8ca1715a4fb  modem-files.c
+3c7ceb2431bbf6ab9c961a8ffd9eafaf841f4f75727cd4314553758045bf1416b68e0476ca280253e0beab0a4f1268d68e1065075e2e34c3c9f07081d4834758  modem-files.h
+6063ff8090f020f121e4f007be4ca155d96140585bede760c49bfa1e378500e5f63a7af34ee3566b6ae7b67d4ee513a4ec751fdf174590340a7776ecc6cad5b7  modem-proto.c
+7cb25f61ae088c8413ba49e35837a3a28adf254e51836bbdcfd7b00c42f9f7a656a17a60a8d80699fb189bc175ea7f1277d6e98c8f5ee05dae71a78c6d102076  modem-proto.h
+623b6dc2e061dc57416919da8ae4839b1317c1abd705fe52ebaefb73bef935401e667e705756ea9960005eb3ca90376dab5b262b09b326dbfed61b716e65a970  lagos-modem-copy
+77cfb07635a06741aab74f41419b878bcdccbb0dcc58eea4734db78e8608f8892ffd4770b5e541e914585b049c909dfef27102089aeb6d45d4dc9229c6e50716  lagos-modem.service
+548e59821c55d3716576516e64242e4b157109fd73b48755f36f1bc0f920fce947e080a894d9d5a26dfa1b84e519101a47b9eee26aaca0f70f4d0ef308023ef0  lagos-modem-copy.service
+ba5601473b5ad4e9a84cf593aa6b0d516ec64fd6c92f4cc7f7e0c85029c6d6ccb31e5a150333c51913f912edc4bb1e70ea11cc918959db3a65555a2b3bf6dc0d  82-lagos-modem.rules
+"
