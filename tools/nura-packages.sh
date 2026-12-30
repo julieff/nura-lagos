@@ -97,8 +97,12 @@ mkdir -p $pmwork/config_abuild $pmwork/config_apk_keys
 sudo install -o 12345 -m 600 $key $pmwork/config_abuild/nura-lagos.rsa
 sudo install -m 644 $pub $pmwork/config_abuild/nura-lagos.rsa.pub
 sudo install -m 644 $pub $pmwork/config_apk_keys/nura-lagos.rsa.pub
-echo 'PACKAGER_PRIVKEY="/mnt/pmbootstrap/abuild-config/nura-lagos.rsa"' |
-    sudo tee $pmwork/config_abuild/abuild.conf >/dev/null
+# Sources come from Alpine's copy where it has one: GitLab makes its archives on
+# request, and GitHub's runner once got one with another checksum.
+sudo tee $pmwork/config_abuild/abuild.conf >/dev/null <<'CONF'
+PACKAGER_PRIVKEY="/mnt/pmbootstrap/abuild-config/nura-lagos.rsa"
+DISTFILES_MIRROR="https://distfiles.alpinelinux.org/distfiles/edge"
+CONF
 
 finish() {
     sudo cat $pmwork/log.txt >$out/build.log 2>/dev/null || true
