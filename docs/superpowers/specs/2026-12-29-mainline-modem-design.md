@@ -138,7 +138,8 @@ cannot finish starting without its files. Closing the device stops the modem.
 
 MediaTek's SIM power-up and data commands are not standard. They belong in a ModemManager
 plugin. The other port has one that works with Android's device names; whether to adapt it
-or write our own is decided in stage 4, after checking its licence.
+or write our own is decided in stage 5 with the packages. Its licence (GPL, version 2 or
+later) allows it.
 
 ## Stages and exit tests
 
@@ -219,6 +220,31 @@ Measured on the first phone on 2026-12-30, with one SIM that needs no PIN:
   battery in stage 4.
 - **Not tested on the phone:** entering a PIN (only against an imitation of the modem), a
   second SIM, taking the SIM out while it is in use.
+
+## Results of stage 4
+
+On the phone, 2026-12-30, in the test image:
+
+- **Mobile data:** a page, a name lookup, 100 of 100 big pings (25 to 70 ms), on and off 12
+  times with a ping each, a crash of the modem during pings and data again after it. In 5
+  minutes with nothing running the phone sent no packet.
+- **Access point:** its name has to be set before the SIM is switched on
+  (`lagos-modem-at apn`). Without it LTE was refused at first, and data did not come on; with
+  it LTE is there after 2 s. The test takes the name from the public list of providers.
+- **Links:** the modem changes between link 0 and 1 from one connection to the next, so
+  `data-on` makes the network interface that belongs to the link. When the modem takes a link
+  down and gets no confirmation, that link is lost until the modem restarts.
+- **SMS:** one received and shown, one sent, once. By itself the modem does not store new
+  messages; `sim` and `pin` tell it to. `delete` removes those already read.
+  An unclear error counts as "may have been sent".
+- **Sleep (suspend to idle):** registered after 10 minutes without a single wake-up. A packet
+  wakes the phone, a crash too. Deeper sleep is refused while the modem is on.
+- **An SMS** that arrived during sleep woke the phone and was stored; it then slept on.
+- **Battery** (3 minutes each, exact to about 4 mA, test image with all clocks on): asleep
+  35 mA, with the modem registered as with the modem off; awake and registered 87 mA. What
+  the modem itself draws is below what this can show.
+- **Interrupt:** the one of the data engine is active high, unlike the modem's others.
+- **Not tested:** umlauts in an SMS, two connections at the same time, roaming.
 
 ## Risks
 

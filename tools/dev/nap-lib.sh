@@ -3,7 +3,8 @@
 
 # nap NAME CHECK [SECONDS]: suspend to idle (5 s), then run CHECK, all on the
 # phone: USB goes away meanwhile, and once came back without passing data.
-# Reconnect it then.
+# Reconnect it then. With NAP_AGAIN=1 the phone may wake earlier and goes back
+# to sleep; /tmp/nap.log on the phone then has a line per nap: seconds, cause.
 nap() {
     local secs=${3:-5} host
     host=$(ip -4 -o route get 172.16.42.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
@@ -15,10 +16,20 @@ nap() {
 sleep 1
 echo s2idle > /sys/power/mem_sleep
 t0=\$(cat /sys/class/rtc/rtc0/since_epoch)
-echo 0 > /sys/class/rtc/rtc0/wakealarm
-echo +$secs > /sys/class/rtc/rtc0/wakealarm
-echo mem > /sys/power/state && r=ok || r=failed
-slept=\$((\$(cat /sys/class/rtc/rtc0/since_epoch) - t0))
+rm -f /tmp/nap.log
+while :; do
+    t1=\$(cat /sys/class/rtc/rtc0/since_epoch)
+    left=\$(($secs - t1 + t0))
+    echo 0 > /sys/class/rtc/rtc0/wakealarm
+    echo +\$left > /sys/class/rtc/rtc0/wakealarm
+    echo mem > /sys/power/state && r=ok || r=failed
+    slept=\$((\$(cat /sys/class/rtc/rtc0/since_epoch) - t0))
+    irq=\$(cat /sys/power/pm_wakeup_irq 2>/dev/null)
+    echo \"\$((slept - t1 + t0)) \$r \$(sed -n \"s/^ *\${irq:-none}:.* //p\" /proc/interrupts)\" >> /tmp/nap.log
+    [ "${NAP_AGAIN:-0}" = 1 ] && [ \$((slept + 1)) -lt $secs ] || break
+    # A refusal at once must not become a busy loop.
+    [ \$r = ok ] || { sleep 1; [ \$(grep -c failed /tmp/nap.log) -lt 5 ] || break; }
+done
 [ \$slept -ge $((secs - 1)) ] || r=\"woke after \$slept s\"
 [ \"\$r\" != ok ] || { $2; } || r='chip failed'
 usb=lost

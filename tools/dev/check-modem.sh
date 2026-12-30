@@ -10,7 +10,10 @@
 # modem sends once its first message is answered; files: the device for them;
 # ready: until the modem has started completely, with its files; crash: the
 # modem crashes and starts again, three times; at: AT gets OK; nosim: without a
-# SIM; sim: SIM and radio on; net: in the home network, and stays there.
+# SIM; sim: SIM and radio on; net: in the home network, and stays there;
+# net-idle: the network interface comes and goes with the modem, COUNT (10)
+# times, and no buffer stays behind; nap: asleep for SECS (60) with the modem on
+# and registered, then still registered, and who woke the phone meanwhile.
 cd "$(dirname "$0")/../.."
 . tools/dev/phone-lib.sh
 . tools/dev/nap-lib.sh
@@ -83,13 +86,15 @@ idle() {
     expect "$1: state" off "$(state)"
     md1_is_off "$1"
     for clk in md_26m md_32k infra_ccif_ap infra_ccif_md infra_ccif1_ap infra_ccif1_md \
-        infra_ccif2_ap infra_ccif2_md; do
+        infra_ccif2_ap infra_ccif2_md infra_cldmabclk; do
         n=$(phone "cat /sys/kernel/debug/clk/$clk/clk_enable_count")
         expect "$1: users of $clk" 0 "$n"
     done
     n=$(phone "grep -E 'modem-(vmodem|vcore) ' /sys/kernel/debug/regulator/regulator_summary" |
         awk '{print $2}' | xargs)
     expect "$1: users of its supplies" "0 0" "$n"
+    expect "$1: buffers for data" 0 "$(status_of 'data buffers')"
+    expect "$1: interface" gone "$(phone '[ -e /sys/class/net/wwan0 ] || echo gone')"
 }
 
 t_idle() {
@@ -273,6 +278,9 @@ t_nosim() {
 t_sim() {
     local out code
     [ "$(state)" = ready ] || serve sim
+    # The name of the access point, if modem-data.sh has found it: some
+    # networks refuse LTE without it.
+    phone '[ ! -s /run/lagos-modem/apn ] || /tmp/lagos-modem-at apn </run/lagos-modem/apn'
     out=$(at_program sim)
     echo "$out"
     code=$(code_of "$out")
@@ -294,6 +302,28 @@ t_net() {
         expect "net: state after $i min" ready "$(state)"
     done
     expect "net: unknown file operations" 0 "$(phone 'grep -cE "unknown|no sense" /tmp/modem.log')"
+}
+
+# wwan0 without a connection: there while the modem is ready, also when it is up
+t_net-idle() {
+    local i free0 free1
+    for i in $(seq ${COUNT:-10}); do
+        serve "net-idle $i"
+        expect "net-idle $i: MTU" 1500 "$(phone 'cat /sys/class/net/wwan0/mtu')"
+        [ "$(status_of 'data buffers')" -gt 0 ] 2>/dev/null || bad "net-idle $i: no buffers"
+        expect "net-idle $i: data errors" 0 "$(status_of 'data errors')"
+        # Every second time it is up when the modem goes. No address, no traffic.
+        [ $((i % 2)) = 1 ] || phone 'echo 1 >/proc/sys/net/ipv6/conf/wwan0/disable_ipv6; ip link set wwan0 up' >/dev/null
+        expect "net-idle $i: packets sent" 0 "$(phone 'cat /sys/class/net/wwan0/statistics/tx_packets')"
+        phone 'killall lagos-modem-files; sleep 1' >/dev/null
+        idle "net-idle $i"
+        free1=$(phone "awk '/^MemFree/{print \$2}' /proc/meminfo")
+        [ $i != 2 ] || free0=$free1
+        [ $fail = 0 ] || break
+    done
+    # 2 MB of buffers each time would be seen.
+    [ -z "$free0" ] || [ $((free0 - free1)) -lt 6000 ] || bad "net-idle: $((free0 - free1)) kB less memory"
+    [ -z "$(phone 'dmesg | grep page_pool')" ] || bad "net-idle: the kernel misses buffers"
 }
 
 t_start() {
@@ -356,6 +386,32 @@ t_sleep() {
     after=$(phone 'cat /sys/kernel/debug/pm_genpd/md1/active_time')
     [ -n "$before" ] || bad "sleep: no active time of the power domain"
     expect "sleep: the power domain's active time" "$before" "$after"
+}
+
+counts() {
+    phone "awk '/ccif|modem|rtc/{print \$NF, \$2}' /proc/interrupts; sed -n 's/^messages on \([0-9]*\): /channel_\1 /p; s/^data received: /packets /p' $ccci/status"
+}
+
+# The modem goes on while the phone sleeps, and may wake it.
+t_nap() {
+    local out code before
+    [ "$(state)" = ready ] || serve nap
+    out=$(at_program net)
+    code=$(code_of "$out")
+    expect "nap: registered before" 0 "$code"
+    before=$(phone "dmesg | grep -c 'the modem has crashed'")
+    counts >/tmp/nap-before.$$
+    NAP_AGAIN=1 nap "with the modem on" true ${SECS:-60}
+    echo "naps (number, seconds, result, cause):"
+    phone "sort /tmp/nap.log | uniq -c"
+    echo "interrupts and messages meanwhile:"
+    counts | awk 'NR == FNR {a[$1] = $2; next} $2 != a[$1] {printf "  %s %d\n", $1, $2 - a[$1]}' /tmp/nap-before.$$ -
+    rm -f /tmp/nap-before.$$
+    expect "nap: state" ready "$(state)"
+    expect "nap: crashes" "$before" "$(phone "dmesg | grep -c 'the modem has crashed'")"
+    out=$(at_program net)
+    echo "$out"
+    expect "nap: registered after" 0 "$(code_of "$out")"
 }
 
 phone 'echo up' | grep -qx up || die "no shell on the phone: run tools/dev/boot-linux.sh"

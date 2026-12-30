@@ -87,6 +87,14 @@ want mediatek,mt6768-ccci $dtb $modem compatible
 want okay $dtb $modem status
 [ -z "$(fdt $dtb $modem power-domains)" ] || bad "$modem has a power domain of its own"
 [ -n "$(fdt $dtb $modem/modem-core power-domains)" ] || bad "$modem/modem-core has no power domain"
+# The engine for mobile data: two register blocks, an interrupt that is active
+# high unlike the modem's others, its clock and two resets.
+[[ "$(fdt $dtb $modem reg-names)" == *" data-ao data"* ]] || bad "$modem has no registers for data"
+[[ "$(fdt -t x $dtb $modem reg)" == *" 0 10014000 0 1000 0 1021b000 0 1000" ]] ||
+    bad "$modem has other registers for data"
+[[ "$(fdt $dtb $modem interrupts)" == *" 0 180 4" ]] || bad "$modem has no interrupt for data"
+[[ "$(fdt $dtb $modem clock-names)" == *" data" ]] || bad "$modem has no clock for data"
+want "ccif data-ao data" $dtb $modem reset-names
 if [ "$CONNSYS" = mainline ]; then
     for option in WWAN=y MTK_CCCI=m; do
         grep -qx "CONFIG_$option" $out/.config || bad "CONFIG_$option is not set"

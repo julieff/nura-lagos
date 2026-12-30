@@ -7,6 +7,7 @@
 #include <pty.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -23,13 +24,24 @@ static void test_allowed(void)
 {
 	static const char *const yes[] = { "AT", "ATE0", "AT+EFUN=1", "AT+EFUN=0", "AT+CPIN?",
 		"AT+EPINC", "AT+CPIN=\"1234\"", "AT+CPIN=\"12345678\"", "AT+CREG=1", "AT+CEREG=1",
-		"AT+CREG?", "AT+CEREG?", "AT+CSQ" };
+		"AT+CREG?", "AT+CEREG?", "AT+CSQ",
+		"AT+EDALLOW=1", "AT+CGCONTRDP", "AT+EAPNACT=1,\"\",\"default\",0",
+		"AT+EAPNACT=1,\"internet.example-1\",\"default\",0", "AT+EAPNACT=0,3,0",
+		"AT+EPDN=3,\"addr\"", "AT+EIF=100,\"ifst\",\"up\",3", "AT+EIF=0,\"ifst\",\"down\",0",
+		"AT+CGDCONT=1,\"IPV4V6\",\"web.example\"",
+		"AT+EIAAPN=\"web.example\",0,\"IPV4V6\",\"IPV4V6\",1,\"\",\"\"" };
 	static const char *const no[] = { "", "AT+CIMI", "AT+CCID", "AT+ICCID", "AT+CGSN", "AT+CNUM",
 		"ATD112;", "ATD*100#", "AT+CMGS=1", "AT+CMGL=4", "AT+CLCK=\"SC\",0,\"1234\"",
 		"AT+CPWD=\"SC\",\"1\",\"2\"", "AT+EGMR=1,7", "AT+CPIN=\"123\"", "AT+CPIN=\"123456789\"",
 		"AT+CPIN=\"12a4\"", "AT+CPIN=\"1234\",\"5678\"", "AT+CPIN=\"1234\";+CIMI",
 		"AT+CSQ;+CIMI", "AT+CSQ\rAT+CIMI", "AT\nAT+CIMI", "AT+CSQ ", "at+cimi", "AT+EFUN=2",
-		"AT+CPIN=1234", "AT+CPIN=\"1234\"\r" };
+		"AT+CPIN=1234", "AT+CPIN=\"1234\"\r", "AT+EDALLOW=0", "AT+CGCONTRDP=1",
+		"AT+EAPNACT=1,\"a\"b\",\"default\",0", "AT+EAPNACT=1,\"a;b\",\"default\",0",
+		"AT+EAPNACT=1,\"a\",\"default\",0;+CIMI", "AT+EAPNACT=1,\"a\",\"ims\",0",
+		"AT+EAPNACT=1,\"a\rATD112;\",\"default\",0", "AT+EAPNACT=0,,0", "AT+EAPNACT=0,3,1",
+		"AT+EPDN=3,\"addr\";+CIMI", "AT+EPDN=\"addr\"", "AT+EIF=1,\"ifst\",\"up\",3;+CIMI",
+		"AT+EIF=1,\"ifst\",\"up\"", "AT+EROAM=1", "AT+CGACT=1",
+		"AT+CGDCONT=2,\"IPV4V6\",\"a\"", "AT+CGDCONT=1,\"IPV4V6\",\"a\";+CIMI" };
 	size_t i;
 
 	for (i = 0; i < sizeof(yes) / sizeof(*yes); i++)
@@ -110,8 +122,10 @@ struct fake {
 	int dead, dies, reg;
 	int noisy_ms, efun_ms;
 	int efun_error, pin_silent;
+	int data;		/* 1: allowed; see answer_data() */
+	int bound, late, both, two, no_addr, falls, link;
 	/* what went wrong or happened */
-	int crashed, efun, pins, asked, stop;
+	int crashed, efun, pins, asked, stop, keeps, busy;
 	char seen[4096];
 };
 
@@ -134,6 +148,52 @@ static void say(struct fake *f, const char *text)
 			return;
 }
 
+/* Its addresses are from the ranges for documentation. */
+static int answer_data(struct fake *f, const char *cmd)
+{
+	char buf[256];
+
+	if (!strcmp(cmd, "AT+CGCONTRDP")) {
+		if (f->two)
+			say(f, "+CGCONTRDP: 1,6,\"ims.MNC001.MCC001.GPRS\",\"\",\"\",\"198.51.100.9\"");
+		if (f->bound) {
+			say(f, "+CGCONTRDP: 3,5,\"web.example.MNC001.MCC001.GPRS\",\"192.0.2.7.255.255.255.0\",\"\",\"198.51.100.1\",\"198.51.100.2\"");
+			if (f->both)
+				say(f, "+CGCONTRDP: 3,5,\"web.example.MNC001.MCC001.GPRS\",\"\",\"\",\"32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.83\"");
+		}
+		say(f, "OK");
+	} else if (!strncmp(cmd, "AT+EAPNACT=1,", 13)) {
+		if (f->bound || f->data != 1) {	/* released first, or refused */
+			say(f, "+CME ERROR: 3843");
+			return 1;
+		}
+		f->bound = 1;
+		if (f->late)
+			say(f, "OK");
+		snprintf(buf, sizeof(buf), "+EIF: %d, ifup, 3, 1500", 100 + f->link);
+		say(f, buf);
+		if (!f->late)
+			say(f, "OK");
+		if (f->falls)
+			say(f, "+EIF: 100, ifdown, 0");
+	} else if (!strncmp(cmd, "AT+EAPNACT=0,", 13)) {
+		CHECK(!strcmp(cmd, "AT+EAPNACT=0,3,0"));
+		f->bound = 0;
+		say(f, "OK");
+		snprintf(buf, sizeof(buf), "+EIF: %d, ifdown, 0", 100 + f->link);
+		say(f, buf);
+	} else if (!strcmp(cmd, "AT+EPDN=3,\"addr\"")) {
+		if (!f->no_addr)
+			say(f, "+EPDN: 3, \"addr\", 1, \"192.0.2.7\"");
+		if (f->both)
+			say(f, "+EPDN: 3, \"addr\", 2, \"fe80::1234:5678\"");
+		say(f, "OK");
+	} else {
+		return 0;
+	}
+	return 1;
+}
+
 static void answer(struct fake *f, const char *cmd, long start)
 {
 	struct pollfd p = { .fd = f->fd, .events = POLLIN };
@@ -142,6 +202,8 @@ static void answer(struct fake *f, const char *cmd, long start)
 	strncat(f->seen, cmd, sizeof(f->seen) - strlen(f->seen) - 2);
 	strcat(f->seen, "|");
 	if (f->dead)
+		return;
+	if (answer_data(f, cmd))
 		return;
 	if (!strcmp(cmd, "AT+EFUN=1")) {
 		f->efun++;
@@ -166,6 +228,10 @@ static void answer(struct fake *f, const char *cmd, long start)
 		    f->sim == 2 ? "+CPIN: SIM PIN" : "+CPIN: SIM PUK");
 		if (f->sim)
 			say(f, "OK");
+	} else if (!strcmp(cmd, "AT+CNMI=2,1,0,0,0")) {
+		/* It reads the messages on the SIM first. */
+		f->keeps = f->sim == 1 && --f->busy < 0;
+		say(f, f->keeps ? "OK" : "+CMS ERROR: 302");
 	} else if (!strcmp(cmd, "AT+EPINC")) {
 		snprintf(want, sizeof(want), "+EPINC: %d, 3, 10, 10", f->left);
 		say(f, want);
@@ -233,6 +299,15 @@ static void *fake_modem(void *arg)
 }
 
 static char output[8192];
+static char data_file[64];
+static int interface_fails;
+
+static int fake_interface(struct at_session *s, int link, char *name, size_t size)
+{
+	(void)s;
+	snprintf(name, size, "net%d", link);
+	return interface_fails;
+}
 
 static int run(struct fake *f, int (*what)(struct at_session *), const char *pin)
 {
@@ -256,6 +331,8 @@ static int run(struct fake *f, int (*what)(struct at_session *), const char *pin
 	s.fd = slave;
 	s.pin_fd = pins[0];
 	s.out = out;
+	s.data_file = data_file;
+	s.interface = fake_interface;
 	pthread_create(&thread, NULL, fake_modem, f);
 	ret = what(&s);
 	f->stop = 1;
@@ -276,6 +353,14 @@ static void test_sim(void)
 	EQ(f.crashed, 0);
 	EQ(f.efun, 1);
 	CHECK(strstr(output, "SIM: ready"));
+	/* Messages may be waiting in the network. */
+	EQ(f.keeps, 1);
+	f = (struct fake){ .sim = 1, .efun_ms = 20, .busy = 3 };
+	EQ(run(&f, at_sim, NULL), AT_DONE);
+	EQ(f.keeps, 1);
+	f = (struct fake){ .sim = 1, .efun_ms = 20, .busy = 100 };
+	EQ(run(&f, at_sim, NULL), AT_DONE);
+	CHECK(strstr(output, "does not keep new messages"));
 	f = (struct fake){ .sim = 2, .noisy_ms = 100, .efun_ms = 200 };
 	EQ(run(&f, at_sim, NULL), AT_NEEDS_PIN);
 	EQ(f.pins, 0);
@@ -304,6 +389,7 @@ static void test_pin(void)
 
 	EQ(run(&f, at_pin, "4711\n"), AT_DONE);
 	EQ(f.pins, 1);
+	EQ(f.keeps, 1);
 	CHECK(!strstr(output, "4711"));
 	f = (struct fake){ .sim = 2, .left = 3, .pin = "4711" };
 	EQ(run(&f, at_pin, "1234\n"), AT_PIN_REFUSED);
@@ -371,6 +457,150 @@ static void test_net(void)
 	CHECK(strstr(f.seen, "AT+EFUN=0|"));
 }
 
+static char data[1024];
+
+static int read_data(void)
+{
+	FILE *in = fopen(data_file, "r");
+
+	memset(data, 0, sizeof(data));
+	if (!in)
+		return 0;
+	if (!fread(data, 1, sizeof(data) - 1, in))
+		data[0] = 0;
+	fclose(in);
+	return 1;
+}
+
+static void nothing_shown(void)
+{
+	static const char *const never[] = { "192.0.2", "198.51", "2001:db8", "fe80", "example", "MNC", "32.1" };
+	size_t i;
+
+	for (i = 0; i < sizeof(never) / sizeof(*never); i++)
+		CHECK(!strstr(output, never[i]));
+}
+
+#define CONNECTED .sim = 1, .reg = 1, .asked = 1, .data = 1
+
+static void test_apn(void)
+{
+	struct fake f = { .sim = 0 };
+
+	EQ(run(&f, at_apn, "web.example\n"), AT_DONE);
+	CHECK(strstr(f.seen, "AT+CGDCONT=1,\"IPV4V6\",\"web.example\"|"
+			     "AT+EIAAPN=\"web.example\",0,\"IPV4V6\",\"IPV4V6\",1,\"\",\"\"|"));
+	nothing_shown();
+	/* It answers before it has started: wait, as for the SIM. */
+	f = (struct fake){ .noisy_ms = 100000 };
+	EQ(run(&f, at_apn, "web.example\n"), AT_FAILED);
+	CHECK(!strstr(f.seen, "EIAAPN"));
+	f = (struct fake){ .sim = 0 };
+	EQ(run(&f, at_apn, "a\";+CIMI\n"), AT_FAILED);
+	CHECK(!f.seen[0]);
+	f = (struct fake){ .sim = 0 };
+	EQ(run(&f, at_apn, "\n"), AT_FAILED);
+	CHECK(!f.seen[0]);
+}
+
+static void test_data(void)
+{
+	struct fake f = { CONNECTED };
+	struct stat st;
+
+	snprintf(data_file, sizeof(data_file), "/tmp/test-modem-at.%d", (int)getpid());
+	unlink(data_file);
+	EQ(run(&f, at_data_on, "web.example\n"), AT_DONE);
+	CHECK(strstr(output, "data on: link 0, IPv4"));
+	CHECK(!strstr(output, "IPv6"));
+	nothing_shown();
+	CHECK(strstr(f.seen, "|AT+EAPNACT=1,\"web.example\",\"default\",0|AT+EIF=100,\"ifst\",\"up\",3|"));
+	CHECK(read_data());
+	CHECK(!strcmp(data, "link=0\ninterface=net0\naid=3\nipv4=192.0.2.7\ndns=198.51.100.1\ndns=198.51.100.2\n"));
+	EQ(stat(data_file, &st), 0);
+	EQ(st.st_mode & 0777, 0600);
+
+	/* once more: the old one is released, and its link confirmed */
+	f = (struct fake){ CONNECTED, .bound = 1 };
+	EQ(run(&f, at_data_on, "web.example\n"), AT_DONE);
+	CHECK(strstr(f.seen, "AT+EAPNACT=0,3,0|AT+EIF=100,\"ifst\",\"down\",0|AT+EDALLOW=1|AT+EAPNACT=1"));
+
+	/* off, twice */
+	f = (struct fake){ CONNECTED, .bound = 1 };
+	EQ(run(&f, at_data_off, NULL), AT_DONE);
+	CHECK(strstr(f.seen, "AT+EAPNACT=0,3,0|AT+EIF=100,\"ifst\",\"down\",0|"));
+	CHECK(!read_data());
+	EQ(f.bound, 0);
+	f = (struct fake){ CONNECTED };
+	EQ(run(&f, at_data_off, NULL), AT_DONE);
+	CHECK(!strstr(f.seen, "EAPNACT"));
+
+	/* no name: left to the modem. Its answer comes late, with two families,
+	 * beside a connection for calls that is none of our business.
+	 */
+	f = (struct fake){ CONNECTED, .late = 1, .both = 1, .two = 1, .link = 2 };
+	EQ(run(&f, at_data_on, "\n"), AT_DONE);
+	CHECK(strstr(f.seen, "AT+EAPNACT=1,\"\",\"default\",0|AT+EIF=102,\"ifst\",\"up\",3|"));
+	CHECK(!strstr(f.seen, "AT+EAPNACT=0"));
+	CHECK(strstr(output, "data on: link 2, IPv4, IPv6"));
+	nothing_shown();
+	CHECK(read_data());
+	CHECK(!strcmp(data, "link=2\ninterface=net2\naid=3\nipv4=192.0.2.7\nipv6=fe80::1234:5678\n"
+			    "dns=198.51.100.1\ndns=198.51.100.2\ndns=2001:db8::53\n"));
+
+	/* Above the link the number counts the connections since the start. */
+	f = (struct fake){ CONNECTED, .link = 123411 };
+	EQ(run(&f, at_data_on, "\n"), AT_DONE);
+	CHECK(strstr(f.seen, "|AT+EIF=123511,\"ifst\",\"up\",3|"));
+	CHECK(strstr(output, "data on: link 11, IPv4"));
+	f = (struct fake){ CONNECTED, .link = 123411, .bound = 1 };
+	EQ(run(&f, at_data_off, ""), AT_DONE);
+	CHECK(strstr(f.seen, "|AT+EIF=123511,\"ifst\",\"down\",0|"));
+
+	/* refused by the network */
+	f = (struct fake){ CONNECTED };
+	f.data = 2;
+	EQ(run(&f, at_data_on, "web.example\n"), AT_FAILED);
+	CHECK(strstr(output, "error 3843"));
+	CHECK(!read_data());
+	/* taken down again at once */
+	f = (struct fake){ CONNECTED, .falls = 1 };
+	EQ(run(&f, at_data_on, "web.example\n"), AT_FAILED);
+	CHECK(strstr(output, "taken down"));
+	CHECK(strstr(f.seen, "\"down\",0|"));
+	CHECK(!read_data());
+	/* without an address: not left on */
+	f = (struct fake){ CONNECTED, .no_addr = 1 };
+	EQ(run(&f, at_data_on, "web.example\n"), AT_FAILED);
+	EQ(f.bound, 0);
+	CHECK(!read_data());
+	/* a name that is none: nothing sent */
+	f = (struct fake){ CONNECTED };
+	EQ(run(&f, at_data_on, "a\";+CIMI\n"), AT_FAILED);
+	CHECK(!strstr(f.seen, "EDALLOW") && !strstr(f.seen, "EAPNACT"));
+	/* cut off */
+	f = (struct fake){ CONNECTED };
+	EQ(run(&f, at_data_on, "web"), AT_FAILED);
+	CHECK(!strstr(f.seen, "EAPNACT"));
+	/* abroad, not registered, no SIM: never */
+	f = (struct fake){ .sim = 1, .reg = 5, .data = 1 };
+	EQ(run(&f, at_data_on, "\n"), AT_NET_REFUSED);
+	CHECK(!strstr(f.seen, "EDALLOW") && !strstr(f.seen, "EAPNACT"));
+	f = (struct fake){ .sim = 1, .reg = 2, .data = 1 };
+	EQ(run(&f, at_data_on, "\n"), AT_FAILED);
+	CHECK(!strstr(f.seen, "EAPNACT"));
+	f = (struct fake){ .sim = 0, .data = 1 };
+	EQ(run(&f, at_data_on, "\n"), AT_NO_SIM);
+	/* Connected, but nobody could use it. */
+	f = (struct fake){ CONNECTED };
+	interface_fails = 1;
+	EQ(run(&f, at_data_on, "\n"), AT_FAILED);
+	CHECK(strstr(f.seen, "AT+EAPNACT=0,"));
+	EQ(access(data_file, F_OK), -1);
+	interface_fails = 0;
+	unlink(data_file);
+}
+
 int main(int argc, char **argv)
 {
 	time_t end;
@@ -380,6 +610,8 @@ int main(int argc, char **argv)
 	test_sim();
 	test_pin();
 	test_net();
+	test_apn();
+	test_data();
 	if (argc > 1) {
 		static const char *const start[] = { "+CPIN: ", "+EPINC: ", "+CREG: ", "+CEREG: ",
 			"+CSQ: ", "+CME ERROR: ", "+", "" };
