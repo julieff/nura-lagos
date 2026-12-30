@@ -1,0 +1,65 @@
+#!/bin/sh
+# Copy the modem's files from this phone's partitions to DIR, for
+# lagos-modem-files. The partitions are only read, and made read-only first:
+# they hold the IMEI and the radio calibration, which nobody can replace.
+# They are not mounted either, because their file systems were not closed
+# cleanly. Mounting a copy repairs the copy.
+# Usage: lagos-modem-copy DIR
+set -eu
+umask 077
+dir=${1:?usage: lagos-modem-copy DIR}
+dir=${dir%/}
+[ ! -e "$dir" ] || { echo "$dir is there already" >&2; exit 1; }
+new=$dir.new
+work=$dir.work
+cleanup() {
+    umount "$work/mnt" 2>/dev/null || true
+    # What was copied is private: leave nothing of it after a failure.
+    rm -rf "$work" "$new"
+}
+
+partition() {
+    for u in /sys/class/block/*/uevent; do
+        grep -qx "PARTNAME=$1" "$u" || continue
+        u=${u%/uevent}
+        echo "/dev/${u##*/}"
+        return
+    done
+    echo "no partition $1" >&2
+    return 1
+}
+
+# take PARTITION [SOURCE DRIVE]...
+take() {
+    local part
+    part=$(partition "$1")
+    shift
+    blockdev --setro "$part"
+    dd if="$part" of="$work/image" bs=1M 2>/dev/null
+    mount -t ext4 -o loop,nosuid,nodev,noexec "$work/image" "$work/mnt"
+    while [ $# -gt 0 ]; do
+        [ -d "$work/mnt/$1" ] || { echo "$part has no directory $1" >&2; return 1; }
+        cp -a "$work/mnt/$1" "$new/$2"
+        chmod 700 "$new/$2"
+        shift 2
+    done
+    umount "$work/mnt"
+    rm "$work/image"
+}
+
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+cleanup
+# Without -p: these must be new and ours. In somebody else's directory a link
+# could send the copy anywhere, even to a partition.
+mkdir "$new"
+mkdir "$work"
+mkdir "$work/mnt"
+take nvdata md Z md_cmn V
+take protect1 md X
+take protect2 md Y
+take nvcfg . S
+mkdir "$new/U" "$new/Q"
+sync
+# Never a half copy under the final name
+mv "$new" "$dir"

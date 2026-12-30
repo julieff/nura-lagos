@@ -6,7 +6,10 @@
 # one step more each time, without letting the modem run; timeout: a modem that
 # does not answer; start: until its first message; cycle: COUNT (10) starts and
 # stops; misuse: started twice, stopped twice, unloaded and put to sleep while
-# it runs; sleep: the power domain stays off across a sleep.
+# it runs; sleep: the power domain stays off across a sleep; answer: what the
+# modem sends once its first message is answered; files: the device for them;
+# ready: until the modem has started completely, with its files; crash: the
+# modem crashes and starts again, three times; at: AT gets OK.
 cd "$(dirname "$0")/../.."
 . tools/dev/phone-lib.sh
 . tools/dev/nap-lib.sh
@@ -78,10 +81,14 @@ idle() {
     local clk n
     expect "$1: state" off "$(state)"
     md1_is_off "$1"
-    for clk in md_26m md_32k infra_ccif_ap infra_ccif_md; do
+    for clk in md_26m md_32k infra_ccif_ap infra_ccif_md infra_ccif1_ap infra_ccif1_md \
+        infra_ccif2_ap infra_ccif2_md; do
         n=$(phone "cat /sys/kernel/debug/clk/$clk/clk_enable_count")
         expect "$1: users of $clk" 0 "$n"
     done
+    n=$(phone "grep -E 'modem-(vmodem|vcore) ' /sys/kernel/debug/regulator/regulator_summary" |
+        awk '{print $2}' | xargs)
+    expect "$1: users of its supplies" "0 0" "$n"
 }
 
 t_idle() {
@@ -112,12 +119,134 @@ t_timeout() {
     [ "$(power 1)" != ok ] || bad "timeout: a start within 1 ms"
     expect "timeout: state" failed "$(state)"
     md1_is_off timeout
-    param hs1_timeout_ms 30000
+    param hs1_timeout_ms 5000
     expect "timeout: stop" ok "$(power 0)"
     idle "after the timeout"
 }
 
+# The modem answers our answer: it asks for its files. Nobody replies yet.
+t_answer() {
+    param last_step 7
+    expect "answer: start" ok "$(power 1)"
+    sleep ${SECS:-8}
+    phone "cat $ccci/status" | grep -vE '^(features|boot status|start time)'
+    expect "answer: damaged queues" 0x0 "$(status_of 'damaged queues')"
+    [ -n "$(status_of 'messages on 14')" ] || bad "answer: the modem asks for no files"
+    expect "answer: stop" ok "$(power 0)"
+    idle "after the answer"
+}
+
+# The file device: the modem runs as long as it is open.
+t_files() {
+    local r i dev=/dev/mtk_ccci_files
+    [ "$(phone "[ -c $dev ] && echo yes")" = yes ] || {
+        bad "files: no device $dev"
+        return
+    }
+    for i in $(seq ${COUNT:-10}); do
+        r=$(phone "exec 3<>$dev || exit; dd bs=4096 count=1 <&3 2>/dev/null >/tmp/request
+            cat $ccci/power; sh -c 'exec 4<>$dev' 2>/dev/null && echo twice
+            rmmod mtk_ccci 2>/dev/null && echo gone
+            wc -c </tmp/request; exec 3>&-; cat $ccci/power" | tr '\n' ' ')
+        [[ "$r" =~ ^handshake1\ [1-9][0-9]*\ off\ $ ]] || bad "files, round $i: '$r'"
+        [ $fail = 0 ] || break
+    done
+    idle "after the last close"
+    # A program that is killed closes the device, too.
+    phone "sh -c 'exec 3<>$dev; echo \$\$ >/tmp/holder; exec sleep 60' >/dev/null 2>&1 &
+        sleep 1; cat $ccci/power; kill -9 \$(cat /tmp/holder); sleep 1; cat $ccci/power" >/tmp/files.$$
+    expect "files: with a program that is killed" "handshake1 off" "$(xargs </tmp/files.$$)"
+    rm -f /tmp/files.$$
+    # Reading ends when the modem is stopped another way.
+    r=$(phone "(sleep 1; echo 0 >$ccci/power) & exec 3<>$dev; timeout 10 cat <&3 >/dev/null; echo \$?")
+    expect "files: a reader when the modem stops" 0 "$r"
+    idle "after files"
+}
+
+# With its files (push-modem.sh) the modem starts completely. They are a copy in
+# the phone's memory; the partitions have to be the same before and after.
+t_ready() {
+    local sums i=0
+    sums='for n in nvdata nvcfg protect1 protect2 nvram; do
+        for u in /sys/class/block/*/uevent; do
+            grep -qx "PARTNAME=$n" $u && u=${u%/uevent} && sha256sum /dev/${u##*/}
+        done; done'
+    [ "$(phone '[ -x /tmp/lagos-modem-files ] && echo yes')" = yes ] || {
+        bad "ready: no file service: run tools/dev/push-modem.sh"
+        return
+    }
+    phone "$sums" | grep -E '^[0-9a-f]{64} ' >/tmp/sums.$$
+    expect "ready: partitions" 5 "$(wc -l </tmp/sums.$$)"
+    [ "$(phone '[ -d /tmp/modem ] || /tmp/lagos-modem-copy /tmp/modem; [ -d /tmp/modem/Z ] && echo copied')" = copied ] ||
+        bad "ready: the copy"
+    phone "setsid /tmp/lagos-modem-files /tmp/modem >/tmp/modem.log 2>&1 </dev/null &" >/dev/null
+    while [ "$(state)" != ready ] && [ $i -lt ${SECS:-60} ]; do
+        [ "$(phone 'pidof lagos-modem-files >/dev/null && echo runs')" = runs ] || break
+        sleep 1
+        i=$((i + 1))
+    done
+    expect "ready: state" ready "$(state)"
+    expect "ready: unknown operations" 0 "$(phone 'grep -cE "unknown|no sense|buffer|bytes" /tmp/modem.log')"
+    sleep ${STAY:-15}
+    expect "ready: state after ${STAY:-15} s" ready "$(state)"
+    expect "ready: watchdog" 0 "$(status_of watchdog)"
+    phone 'killall lagos-modem-files; sleep 1' >/dev/null
+    idle "after the file service"
+    cmp -s <(phone "$sums" | grep -E '^[0-9a-f]{64} ') /tmp/sums.$$ || bad "ready: a PARTITION HAS CHANGED"
+    rm -f /tmp/sums.$$
+}
+
+# The file service in the background, until the modem is ready
+serve() {
+    local i=0
+    phone "[ -d /tmp/modem ] || /tmp/lagos-modem-copy /tmp/modem
+        setsid /tmp/lagos-modem-files /tmp/modem >/tmp/modem.log 2>&1 </dev/null &" >/dev/null
+    while [ "$(state)" != ready ] && [ $i -lt ${SECS:-20} ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    expect "$1: state" ready "$(state)"
+}
+
+# The modem crashes (1) or a queue is damaged (2): everything goes off,
+# everybody hears of it, and it starts again.
+t_crash() {
+    local i=0 how before
+    for how in 1 2 1; do
+        i=$((i + 1))
+        serve "crash $i"
+        before=$(phone 'dmesg | grep -c "modem has crashed"')
+        phone "rm -f /tmp/at.end; (timeout 15 cat /dev/wwan0at0 >/dev/null; echo \$? >/tmp/at.end) >/dev/null 2>&1 &" >/dev/null
+        sleep 1
+        phone "echo $how >$ccci/crash" >/dev/null
+        sleep 4
+        expect "crash $i: lines about it" $((before + 1)) "$(phone 'dmesg | grep -c "modem has crashed"')"
+        expect "crash $i: the file service" gone "$(phone 'pidof lagos-modem-files >/dev/null || echo gone')"
+        expect "crash $i: the AT port" gone "$(phone '[ -e /dev/wwan0at0 ] || echo gone')"
+        # 124: it had to be stopped. No number: it still waits.
+        [[ "$(phone 'cat /tmp/at.end')" =~ ^(0|1)$ ]] || bad "crash $i: the AT reader was not told"
+        idle "after crash $i"
+        [ $fail = 0 ] || break
+    done
+    phone "dmesg | grep 'modem has crashed' | tail -1 | cut -c1-120"
+}
+
+# AT gets OK, ten times.
+t_at() {
+    local n
+    serve at
+    n=$(phone "exec 3<>/dev/wwan0at0 || exit; (timeout 12 cat <&3 >/tmp/at.out) & sleep 1
+        for i in 1 2 3 4 5 6 7 8 9 10; do printf 'AT\r' >&3; usleep 500000; done; sleep 1
+        grep -c '^OK' /tmp/at.out")
+    expect "at: answers" 10 "$n"
+    expect "at: state" ready "$(state)"
+    phone 'killall lagos-modem-files; sleep 1' >/dev/null
+    expect "at: the port without the modem" gone "$(phone '[ -e /dev/wwan0at0 ] || echo gone')"
+    idle "after at"
+}
+
 t_start() {
+    param last_step 6
     expect start ok "$(power 1)"
     phone "cat $ccci/status"
     expect "start: state" handshake1 "$(state)"
@@ -126,6 +255,7 @@ t_start() {
 
 t_cycle() {
     local i ms min=999999 max=0 boot
+    param last_step 6
     boot=$(phone 'cat /proc/sys/kernel/random/boot_id')
     expect "cycle: stop before" ok "$(power 0)"
     for i in $(seq ${COUNT:-10}); do
@@ -147,6 +277,7 @@ t_cycle() {
 
 t_misuse() {
     local r
+    param last_step 6
     expect "misuse: start" ok "$(power 1)"
     expect "started twice" "Device or resource busy" "$(power 1)"
     expect "started twice: state" handshake1 "$(state)"
@@ -154,7 +285,7 @@ t_misuse() {
         echo 0 >/sys/class/rtc/rtc0/wakealarm')
     expect "sleep while it runs" refused "$r"
     expect "after refused sleep: state" handshake1 "$(state)"
-    phone 'cp /tmp/mtk_ccci.ko /tmp/again.ko && rmmod mtk_ccci' >/dev/null || bad "misuse: rmmod"
+    expect "misuse: rmmod" gone "$(phone 'cp /tmp/mtk_ccci.ko /tmp/again.ko && rmmod mtk_ccci && echo gone')"
     md1_is_off "unloaded while it ran"
     phone 'insmod /tmp/again.ko' >/dev/null
     idle "loaded again"

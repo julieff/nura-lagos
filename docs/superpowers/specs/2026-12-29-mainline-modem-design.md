@@ -122,12 +122,13 @@ A small daemon, packaged like our other services. It answers the modem's file re
 (open, read, write, seek, find, rename, delete and similar).
 
 - On first start it copies the modem's directories from `nvdata`, `nvcfg`, `protect1` and
-  `protect2`, mounted read-only, to `/var/lib/lagos-modem`, readable by root only.
+  `protect2` to `/var/lib/lagos-modem`, readable by root only. The partitions are not
+  mounted: they have unfinished journal entries. A copy of each is mounted instead.
 - All reads and writes stay inside that directory. Paths that leave it are refused.
 - Its log shows operation and result, never file contents.
 
-The message format is only in the closed `ccci_mdinit`. Its operation names are readable in
-the file, and the modem's own requests will show the layout. The closed program may be
+The message format is only in the closed `ccci_mdinit`. Its layout and 38 operations were
+read from that program on 2026-12-30. The closed program may be
 examined and used for comparison during tests, but is never packaged.
 
 ### Start-up and ModemManager
@@ -170,12 +171,34 @@ Measured on the first phone on 2026-12-30, with our kernel booted from RAM:
 - **Memory protection:** the early bootloader lists the seven areas in the saved logs of all
   boots but one. On that one it shows all seven as `0x40000000` before it clears them.
 
-Left from the review, for stage 2, before crash recovery relies on it:
+## Results of stage 2
 
-- Notice when the power domain fails to switch off, and refuse the next start then.
-- Stop the modem by itself after its watchdog bites. Until then the phone refuses to sleep
-  until someone writes 0 to `power`. This path has never run on a phone.
-- Stop the modem before a restart into another kernel with kexec.
+Measured on the first phone on 2026-12-30, without a SIM, with our kernel booted from RAM:
+
+- **Handshake 2:** the modem is ready about 0.3 s after the start and stays ready. It asks 34
+  questions about the board and Android, then makes about 800 file requests.
+- **Files:** no unknown operation. The checksums of `nvdata`, `nvcfg`, `protect1`, `protect2`
+  and `nvram` are the same before and after. The modem works on a copy.
+- **AT:** `AT` returns `OK`, ten times out of ten.
+- **Crashes:** a crash or a damaged queue switches the modem off, readers are told, and it
+  starts again. The kernel log names the file and line where the modem stopped.
+- **Memory of the DSPs:** bit 8 of `MD1_PWR_CON` (`0x10006320`) keeps it off. Mainline did not
+  clear it, so the DSP firmware was copied into nothing and the modem stopped right after it
+  was ready (`md32_boot.c`, line 2080). Fixed in `mt6768-pm-domains.h`.
+- **First start after a boot:** the bootloader leaves the domain off with its reset released
+  (`0x113`). The driver switches it on, off and on once.
+- **Positions in the rings:** the modem changes them in several steps, so an impossible value
+  means "look again".
+
+Left for later stages:
+
+- Limit what waits for an AT program that never reads; make a blocking writer wait.
+- Keep one busy queue from holding up the others.
+- Before the copy is kept on the disk (stage 5): sync files that are emptied, renamed or
+  deleted, and end cleanly on SIGTERM.
+- Move the board's wiring (SIM detection, pins, ADC) from `mtk_ccci_rpc.c` to the device tree
+  (stage 5).
+- Give the modem the hardware SKU that Android reports, if a network needs it (stage 3).
 
 ## Risks
 
@@ -183,7 +206,8 @@ Left from the review, for stage 2, before crash recovery relies on it:
   the phone. LK saves the crash log to `expdb`, so each reset leaves evidence. A reset may
   need a full power-off before the next test.
 - **The modem may reject the handshake answers.** Its feature list says which are required.
-- **The file format is not documented.** This is the largest unknown after stage 1.
+- **The file messages are not documented.** The layout is known since 2026-12-30; error
+  numbers and some operations still have to be read from the closed program.
 - **The modem's memory protection** appears to be set before Linux starts: after a warm
   restart the early bootloader finds seven protected areas inside the modem's memory
   (`check_emi_mpu_addr` in `expdb`), and MediaTek's modem driver has no call that sets them.
