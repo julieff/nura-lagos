@@ -9,7 +9,8 @@
 # it runs; sleep: the power domain stays off across a sleep; answer: what the
 # modem sends once its first message is answered; files: the device for them;
 # ready: until the modem has started completely, with its files; crash: the
-# modem crashes and starts again, three times; at: AT gets OK.
+# modem crashes and starts again, three times; at: AT gets OK; nosim: without a
+# SIM; sim: SIM and radio on; net: in the home network, and stays there.
 cd "$(dirname "$0")/../.."
 . tools/dev/phone-lib.sh
 . tools/dev/nap-lib.sh
@@ -243,6 +244,56 @@ t_at() {
     phone 'killall lagos-modem-files; sleep 1' >/dev/null
     expect "at: the port without the modem" gone "$(phone '[ -e /dev/wwan0at0 ] || echo gone')"
     idle "after at"
+}
+
+# What lagos-modem-at says, and its exit code as the last line. It shows states
+# only, nothing personal.
+at_program() { WAIT=200 phone "/tmp/lagos-modem-at $1 2>&1; echo code \$?"; }
+
+code_of() { sed -n 's/^code //p' <<<"$1"; }
+
+# The modem with nothing in the SIM slots
+t_nosim() {
+    local out
+    [ "$(state)" = ready ] || serve nosim
+    out=$(at_program sim)
+    echo "$out"
+    expect "nosim: code" 3 "$(code_of "$out")"
+    sleep ${STAY:-40}
+    expect "nosim: state ${STAY:-40} s later" ready "$(state)"
+    expect "nosim: unknown file operations" 0 "$(phone 'grep -cE "unknown|no sense" /tmp/modem.log')"
+    out=$(at_program off)
+    expect "nosim: switched off" 0 "$(code_of "$out")"
+    phone 'killall lagos-modem-files; sleep 1' >/dev/null
+    idle "after nosim"
+}
+
+# With a SIM: 0, or 4 if it needs its PIN (tools/dev/modem-pin.sh). The modem
+# keeps running for net.
+t_sim() {
+    local out code
+    [ "$(state)" = ready ] || serve sim
+    out=$(at_program sim)
+    echo "$out"
+    code=$(code_of "$out")
+    [ "$code" = 0 ] || [ "$code" = 4 ] || bad "sim: code '$code'"
+    expect "sim: state" ready "$(state)"
+}
+
+# In the home network, and still there STAY (600) seconds later
+t_net() {
+    local out i
+    out=$(at_program net)
+    echo "$out"
+    expect "net: code" 0 "$(code_of "$out")"
+    for i in $(seq $((${STAY:-600} / 60))); do
+        [ $fail = 0 ] || break
+        sleep 55
+        out=$(at_program net)
+        expect "net: code after $i min" 0 "$(code_of "$out")"
+        expect "net: state after $i min" ready "$(state)"
+    done
+    expect "net: unknown file operations" 0 "$(phone 'grep -cE "unknown|no sense" /tmp/modem.log')"
 }
 
 t_start() {

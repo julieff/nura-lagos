@@ -10,10 +10,17 @@ lagos-modem-files: lagos-modem-files.c $(SRC) $(HDR)
 test-modem-files: test-modem-files.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) $(CHECK) -o $@ $< $(SRC)
 
-test: test-modem-files
+lagos-modem-at: lagos-modem-at.c modem-at.c modem-at.h
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $< modem-at.c
+
+test-modem-at: test-modem-at.c modem-at.c modem-at.h
+	$(CC) $(CFLAGS) $(CHECK) -pthread -o $@ $< modem-at.c -lutil
+
+test: test-modem-files test-modem-at
 	./test-modem-files
+	./test-modem-at
 
 clean:
-	rm -f lagos-modem-files test-modem-files
+	rm -f lagos-modem-files lagos-modem-at test-modem-files test-modem-at
 
 .PHONY: test clean

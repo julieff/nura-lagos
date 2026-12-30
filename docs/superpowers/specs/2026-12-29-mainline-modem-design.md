@@ -200,6 +200,26 @@ Left for later stages:
   (stage 5).
 - Give the modem the hardware SKU that Android reports, if a network needs it (stage 3).
 
+## Results of stage 3
+
+Measured on the first phone on 2026-12-30, with one SIM that needs no PIN:
+
+- **SIM:** found and ready each time (four starts). Without a SIM the modem says so and stays
+  up.
+- **Network:** registered in the home network on 2G/3G after 14 s, then on LTE by itself. No
+  access point name was needed. Still registered after 10 minutes, checked every minute; no
+  crash and no unknown file operation.
+- **Wi-Fi and Bluetooth** work while the phone is registered.
+- **Order:** the SIM may only be switched on (`AT+EFUN=1`) after the modem has been quiet for
+  3 s, and nothing may be sent until that has been answered.
+- **Supplies:** the modem switches those of SIM and radio itself. Linux would have switched
+  them off as unused 30 s after a boot; their nodes are gone from the device tree. With
+  the SIM on from 19 s after a boot, it kept its power, and the phone registered.
+- **Not measured:** the current of the radio. On USB the charger hides it; measure it on
+  battery in stage 4.
+- **Not tested on the phone:** entering a PIN (only against an imitation of the modem), a
+  second SIM, taking the SIM out while it is in use.
+
 ## Risks
 
 - **The secure firmware or bus protection may reject our start sequence**, which can reset
@@ -220,7 +240,9 @@ Left for later stages:
 ## What is needed from the owner
 
 - The first phone in U-Boot's fastboot for each new test kernel; sometimes a full power-off.
-- From stage 3: a SIM that is allowed to be used for tests. The PIN is typed on the phone.
+- From stage 3: a SIM that is allowed to be used for tests. The test image has no keyboard, so
+  its PIN is typed on the PC without echo and goes to the phone over USB. In Nura it is typed
+  on the phone.
 
 ## Left to the builder
 

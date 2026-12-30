@@ -66,6 +66,14 @@ want "awinic,aw35615 fcs,fusb302" $dtb $typec compatible
 want dual $dtb $typec/connector data-role
 want dual $dtb $typec/connector power-role
 
+# The modem switches these itself. With a node here Linux could, too, and would
+# switch them off 30 s after a boot.
+regulators=$(fdt -l $dtb /soc/pwrap@1000d000/pmic/regulators)
+[ -n "$regulators" ] || bad "no regulators in the device tree"
+for supply in vsim1 vsim2 vrf12 vrf18 vfe28; do
+    grep -qx "ldo_$supply" <<<"$regulators" && bad "Linux could switch off the modem's $supply"
+done
+
 # The Wi-Fi/Bluetooth chip.
 want "mediatek,mt6768-btif mediatek,mtk-btif" $dtb /soc/serial@1100c000 compatible
 want mediatek,mt6768-connectivity $dtb /soc/serial@1100c000/mcu compatible
