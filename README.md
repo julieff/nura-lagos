@@ -16,7 +16,7 @@ Tested on an XT2535-14 (4 GB RAM, 64 GB storage, CSOT screen).
 |---|---|
 | Boot from internal storage | **Calls, also emergency calls** |
 | Phosh, with GPU acceleration (Mali-G52, Panfrost) | Camera |
-| Screen at 60 Hz, brightness, screen off and on | Deep suspend (suspend to idle is used) |
+| Screen at 120 Hz (also 90 and 60), notch, brightness, screen off and on | Deep suspend (suspend to idle is used) |
 | Touch | Rear light sensor (for the camera) |
 | Vibration, suspend to idle (wakes by power key or alarm) | |
 | microSD card (up to UHS SDR104; FAT and exFAT) | GPS, FM radio |

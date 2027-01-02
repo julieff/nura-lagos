@@ -20,7 +20,7 @@ Our phone is an XT2535-14 with 4 GB of memory, 64 GB of storage and the CSOT scr
 | Protection | IP64, free fall class A (270 falls) [1] |
 | Processor | MediaTek MT6768 family, sold as Helio G81 Extreme [2] |
 | Memory, storage | 4 GB, 64 GB eMMC on ours; also sold with 128 and 256 GB [2]; microSD slot |
-| Screen | 6.88 inch LCD, 720 x 1640, sold as 120 Hz [2]; our driver runs it at 60 Hz |
+| Screen | 6.88 inch LCD, 720 x 1640, 120 Hz (measured; also 90 and 60) |
 | Cameras | rear 50 MP, front 8 MP [2] |
 | Battery | 5100 mAh rated [1], 5200 mAh typical; not made to be replaced by the user [1] |
 | Charging | 10 W, USB-C [1] |
@@ -82,6 +82,7 @@ The frequencies are those of our device tree, which was derived from another MT6
 ## Screen and touch
 
 - **Panel:** CSOT with Novatek NT36528A, 4 DSI lanes, reset GPIO 45. Its ID starts with `01 68`. The brightness is set with DSI commands; there is no separate backlight chip.
+- **Notch:** 48 x 70 pixels, in the middle of the top edge, as in Motorola's `LagosliteDisplayCutoutOverlay`. (The `LagosDisplayCutoutOverlay` next to it is for a screen with more pixels.)
 - **Touch:** in the same chip, on SPI2 with interrupt GPIO 1 and reset GPIO 23. It keeps no firmware: the driver loads `csot_novatek_ts_fw.bin` at every start.
 - **Other screens:** Motorola's software also has files for a Tianma panel with Chipone ICNL9916X touch. Those phones exist and need another panel driver. Our driver checks the ID and does not send its commands to a panel that answers with another one.
 

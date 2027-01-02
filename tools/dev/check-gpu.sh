@@ -2,12 +2,14 @@
 # Render with the GPU on a phone running the RAM kernel (telnet shell):
 # kmscube from Alpine, run in a chroot of the installed Nura system, which is
 # mounted read-only; nothing is written to userdata.
-# Passes when Mesa renders on Panfrost and the screen runs at 59 to 61 Hz.
-# Usage: check-gpu.sh [frames]
+# Passes when Mesa renders on Panfrost and the screen runs within 1 Hz of the
+# refresh rate asked for: 120 (the default), 90 or 60.
+# Usage: check-gpu.sh [frames] [refresh rate]
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 . tools/dev/phone-lib.sh
 frames=${1:-600}
+rate=${2:-120}
 apk=kmscube-0_git20220902-r1.apk
 url=https://dl-cdn.alpinelinux.org/alpine/edge/community/aarch64/$apk
 dir=work/kmscube
@@ -43,10 +45,11 @@ kill $server
 trap - EXIT
 
 out=$(timeout $((frames / 20 + 60)) tools/dev/phone-sh.py \
-    "chroot /ro /tmp/kmscube -D /dev/dri/card1 -c $frames 2>&1")
+    "chroot /ro /tmp/kmscube -D /dev/dri/card1 -v 720x1640-$rate -c $frames 2>&1")
 grep -q 'renderer: "Mali-G52.*(Panfrost)"' <<<"$out" ||
     die "not rendering on Panfrost: $(grep -m1 renderer <<<"$out")"
 fps=$(grep -o '([0-9.]* fps)' <<<"$out" | tail -n 1 | tr -d '(a-z )')
 [ -n "$fps" ] || die "kmscube printed no frame rate: $(tail -n 3 <<<"$out")"
-awk -v f="$fps" 'BEGIN { exit !(f >= 59 && f <= 61) }' || die "screen runs at $fps Hz, not 60"
+awk -v f="$fps" -v r="$rate" 'BEGIN { exit !(f >= r - 1 && f <= r + 1) }' ||
+    die "screen runs at $fps Hz, not $rate"
 echo "PASS: $(grep -o 'Mali-G52[^"]*' <<<"$out"), $frames frames at $fps fps"
