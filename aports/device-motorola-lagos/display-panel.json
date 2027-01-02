@@ -1,0 +1,14 @@
+{
+  "name": "Motorola Moto G06",
+  "x-res": 720,
+  "y-res": 1640,
+  "border-radius": 70,
+  "width": 70,
+  "height": 160,
+  "cutouts": [
+    {
+      "name": "notch",
+      "path": "M 336,0 L 336,70 L 384,70 L 384,0 Z"
+    }
+  ]
+}

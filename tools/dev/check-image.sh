@@ -100,7 +100,10 @@ debugfs -R "stat /usr/bin/init" "$tmp/p2" 2>/dev/null | grep -q 'Fast link dest:
 # The speaker amplifier loads its file on first use, and PipeWire finds the
 # audio routing by the card's driver name.
 for file in /usr/lib/firmware/spk-fs1800.bin /usr/share/alsa/ucm2/Motorola/lagos/HiFi.conf \
-    /usr/share/alsa/ucm2/conf.d/mt6768-sound/mt6768-sound.conf; do
+    /usr/share/alsa/ucm2/conf.d/mt6768-sound/mt6768-sound.conf \
+    /usr/share/motorola-lagos/display-panel.json \
+    /usr/lib/systemd/user/mobi.phosh.Shell.service.d/50-motorola-lagos.conf \
+    /usr/lib/systemd/user/mobi.phosh.Phrog.service.d/50-motorola-lagos.conf; do
     debugfs -R "stat $file" "$tmp/p2" 2>/dev/null | grep -q 'Inode:' || bad "the image has no $file"
 done
 
